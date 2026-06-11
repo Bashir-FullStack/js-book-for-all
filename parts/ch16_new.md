@@ -4,6 +4,8 @@ ECMAScript 2015 (ES6) introduced a massive set of new features that fundamentall
 
 > **Note:** For variable declaration basics (`var`, `let`, `const` fundamentals) and operator overviews, see Chapter 2. This chapter focuses on advanced usage patterns, common mistakes, and production-ready techniques.
 
+The patterns in this chapter represent what experienced JavaScript developers use daily. Each section includes a "Common Mistakes" subsection to help you avoid the pitfalls that even intermediate developers encounter, and a "Real-World Patterns" subsection showing how these features are used in production code.
+
 ---
 
 ## 16.1 let and const — Advanced Patterns
@@ -135,6 +137,8 @@ const HTTP_METHODS = Object.freeze({
 ---
 
 ## 16.2 Arrow Functions — Advanced Patterns
+
+Arrow functions are more than just shorter syntax. Understanding their lexical `this` binding, when NOT to use them, and how they interact with functional programming patterns will make you a significantly more effective JavaScript developer. The key insight is: arrow functions trade flexibility (dynamic `this`) for predictability (lexical `this`), which is almost always the right trade-off for callbacks and functional patterns.
 
 ### Comparison Table
 
@@ -604,6 +608,8 @@ const { id, ...otherProps } = { id: 1, name: "Alice", age: 30 };
 
 ## 16.5 Spread and Rest — Advanced Patterns
 
+The spread operator and rest parameters are among the most versatile ES6 features. In advanced patterns, they enable immutable state management (critical in frameworks like React/Redux), elegant configuration merging, and variadic function designs. The key concept to internalize: spread is for *expanding* existing data into new structures, while rest is for *collecting* multiple values into a single structure.
+
 ### Before/After ES6 Comparison
 
 ```javascript
@@ -638,14 +644,16 @@ function sum2(...numbers) {
 
 ```javascript
 // MISTAKE 1: Shallow copy with spread (nested objects are references)
+// Spread only copies the top level. Nested objects/arrays are still references to the same memory.
 const original = { name: "Alice", address: { city: "NYC" } };
 const shallowCopy = { ...original };
-shallowCopy.address.city = "Boston"; // MUTATES original too!
+shallowCopy.address.city = "Boston"; // This MUTATES original.address too!
 console.log(original.address.city); // "Boston" — not what we wanted!
+// Both original.address and shallowCopy.address point to the SAME object in memory.
 
-// FIX: Deep clone
+// FIX: Deep clone using structuredClone (modern, handles most types)
 const deepCopy = structuredClone(original);
-// or for simple cases:
+// Or for simple cases, manually spread one level deeper:
 const deepCopy2 = { ...original, address: { ...original.address } };
 
 // MISTAKE 2: Using spread for large arrays (performance)
@@ -940,6 +948,8 @@ console.log(paginate(items, { page: 3, perPage: 5 })); // Page 3, 5 items
 
 ## 16.7 Optional Chaining (?.) — Advanced Patterns
 
+Optional chaining is one of the most impactful ES2020 features for everyday code. It eliminates verbose null-checking boilerplate and makes code significantly more readable. However, there are subtle behaviors that can trip you up -- for example, it cannot be used on the left side of assignments, and it short-circuits the entire chain when it encounters nullish values. Understanding these nuances will help you use it effectively in production code.
+
 ### Comparison Table
 
 ```
@@ -1065,6 +1075,8 @@ if (user?.settings?.notifications?.email?.enabled) {
 ---
 
 ## 16.8 Nullish Coalescing (??) — Advanced Patterns
+
+The nullish coalescing operator (`??`) is often paired with optional chaining (`?.`) to provide safe defaults. The critical distinction between `??` and `||` is that `??` only treats `null` and `undefined` as "missing," while `||` treats ALL falsy values (including `0`, `""`, `false`, and `NaN`) as missing. This makes `??` the correct choice when `0` or `""` are valid values you want to preserve.
 
 ### Before/After ES6 Comparison
 
@@ -1425,6 +1437,8 @@ const average = Object.values(scores).reduce((a, b) => a + b, 0) / Object.values
 ---
 
 ## 16.11 Symbols — Advanced Patterns
+
+Symbols solve a specific problem in JavaScript: property name collisions. When different parts of a codebase (or different libraries) add properties to the same object, they might accidentally overwrite each other's properties. Because every Symbol is unique, two different pieces of code can create Symbol-keyed properties on the same object without any risk of collision. Symbols are also used extensively by JavaScript's internal mechanisms (like `Symbol.iterator` for custom iteration) and are the closest thing to true private properties in pre-ES2022 JavaScript.
 
 ### Real-World Use Cases
 
@@ -2012,12 +2026,21 @@ class Counter2 {
 
 ## 16.15 Common Mistakes — Complete Reference
 
+This section consolidates the most frequent mistakes across all ES6+ features. Even experienced developers encounter these issues. Bookmark this section as a quick reference when you encounter unexpected behavior.
+
 ```javascript
 // MISTAKE 1: Using var in closures
+// The var variable is shared across ALL iterations, so setTimeout callbacks
+// all see the same value of `i` (which is 3 when the callbacks execute).
 for (var i = 0; i < 3; i++) {
   setTimeout(() => console.log(i), 100);
 }
-// Output: 3, 3, 3 — FIX: use let
+// Output: 3, 3, 3
+// FIX: Use let — each iteration gets its own `i`
+for (let i = 0; i < 3; i++) {
+  setTimeout(() => console.log(i), 100);
+}
+// Output: 0, 1, 2
 
 // MISTAKE 2: Arrow functions losing `this`
 const obj5 = {
@@ -2070,23 +2093,23 @@ config2.theme = "light"; // This works! Use Object.freeze() for immutability
 
 ## Summary
 
-| Feature | Before ES5 | After ES6+ | When to Use |
-|---------|-----------|------------|-------------|
-| `let` / `const` | `var` | Block-scoped declarations | Always prefer over `var` |
-| Arrow functions | `function` | Lexical `this`, short syntax | Callbacks, short functions |
-| Template literals | String concatenation | Interpolation, tagged templates | String building |
-| Destructuring | Manual extraction | `const { a, b } = obj` | Unpacking data |
-| Spread / Rest | `.concat()`, `arguments` | `...` syntax | Arrays, objects, functions |
-| Default params | Manual checks | `param = default` | Function parameters |
-| Optional chaining | `obj && obj.a && obj.a.b` | `obj?.a?.b` | Safe access |
-| Nullish coalescing | `x \|\| default` | `x ?? default` | Null/undefined defaults |
-| Object enhancements | Verbose syntax | Shorthand, computed keys | Object literals |
-| `Array.from` | `[].slice.call()` | `Array.from()` | Array creation |
-| Symbols | N/A | Unique identifiers | Metadata, private-like props |
-| Iterators / `for...of` | `for` loops | Iterator protocol | Custom iteration |
-| Logical assignment | Manual conditionals | `??=`, `\|\|=`, `&&=` | Conditional assignment |
-| `Promise.allSettled` | Manual tracking | Built-in | Mixed success/failure |
-| Top-level await | Async IIFE | Direct `await` at module level | Module initialization |
+| Feature | Before ES5 | After ES6+ | When to Use | Common Pitfall |
+|---------|-----------|------------|-------------|----------------|
+| `let` / `const` | `var` | Block-scoped declarations | Always prefer over `var` | `const` doesn't make objects immutable |
+| Arrow functions | `function` | Lexical `this`, short syntax | Callbacks, short functions | Don't use as object methods needing `this` |
+| Template literals | String concatenation | Interpolation, tagged templates | String building | Sanitize untrusted data (XSS risk) |
+| Destructuring | Manual extraction | `const { a, b } = obj` | Unpacking data | Provide defaults for null/undefined inputs |
+| Spread / Rest | `.concat()`, `arguments` | `...` syntax | Arrays, objects, functions | Shallow copy only (nested refs shared) |
+| Default params | Manual checks | `param = default` | Function parameters | Defaults trigger on `undefined`, not `null` |
+| Optional chaining | `obj && obj.a && obj.a.b` | `obj?.a?.b` | Safe access | Can't use on left side of assignment |
+| Nullish coalescing | `x \|\| default` | `x ?? default` | Null/undefined defaults | Lower precedence than most operators |
+| Object enhancements | Verbose syntax | Shorthand, computed keys | Object literals | Arrow methods lose `this` binding |
+| `Array.from` | `[].slice.call()` | `Array.from()` | Array creation | Accepts array-like objects and iterables |
+| Symbols | N/A | Unique identifiers | Metadata, private-like props | Not enumerable in `Object.keys()` |
+| Iterators / `for...of` | `for` loops | Iterator protocol | Custom iteration | `for...of` (values) vs `for...in` (keys) |
+| Logical assignment | Manual conditionals | `??=`, `\|\|=`, `&&=` | Conditional assignment | `??=` only triggers on null/undefined |
+| `Promise.allSettled` | Manual tracking | Built-in | Mixed success/failure | Returns status objects, not raw values |
+| Top-level await | Async IIFE | Direct `await` at module level | Module initialization | Blocks module loading -- use sparingly |
 
 ---
 

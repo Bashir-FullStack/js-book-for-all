@@ -2,11 +2,15 @@
 
 Real-world JavaScript development demands robust, reusable patterns that solve common problems efficiently. This chapter presents complete, production-ready implementations of eight essential utilities that appear across modern codebases. Each example demonstrates clean architecture, proper error handling, and practical design decisions that you can adapt to your own projects.
 
+These patterns are not academic exercises -- they are the kinds of code you will write, maintain, and extend in production applications. Study the design decisions behind each one: why certain data structures were chosen, how error handling is structured, and where extensibility points were added.
+
 ---
 
 ## 31.1 Form Validation Library
 
-Form validation is a cornerstone of web development. This library provides email, password, and phone validation with real-time feedback, custom validators, and clean error messages.
+Form validation is a cornerstone of web development. It is one of the most common tasks in web applications, and getting it wrong leads to bad user experience, security vulnerabilities, and frustrated users. This library provides email, password, and phone validation with real-time feedback, custom validators, and clean error messages.
+
+**Why this pattern matters**: Every web application that accepts user input needs validation. Rather than scattering validation logic across components, a centralized validation system provides consistent error messages, reusable rules, and a clean API. This pattern is the foundation for libraries like Formik and react-hook-form.
 
 ```javascript
 // ============================================================
@@ -25,11 +29,13 @@ class Validator {
   }
 
   // Add a validation rule with a condition and error message
+  // Returns `this` to enable method chaining (fluent API pattern)
+  // This allows writing: new Validator("x", "Name").required().minLength(2)
   addRule(condition, message) {
     if (!condition) {
       this.errors.push(message);
     }
-    return this;
+    return this; // Return `this` for method chaining
   }
 
   // Mark field as required
@@ -126,9 +132,12 @@ class FormValidator {
   }
 
   // Initialize event listeners on form fields
+  // This automatically discovers form fields and wires up validation
   init() {
     if (!this.form) return;
 
+    // Find all form elements -- using querySelectorAll instead of getElementsByTagName
+    // because it returns a static NodeList (not live) which is safer
     const inputs = this.form.querySelectorAll('input, select, textarea');
     inputs.forEach((input) => {
       const fieldName = input.name || input.id;
@@ -141,10 +150,13 @@ class FormValidator {
         valid: true,
       };
 
+      // Validate on blur (when user leaves the field) -- immediate feedback
       if (this.options.validateOnBlur) {
         input.addEventListener('blur', () => this.validateField(fieldName));
       }
 
+      // Validate on input with debounce -- prevents excessive validation
+      // on every keystroke while still providing near-real-time feedback
       if (this.options.validateOnInput) {
         let debounceTimer;
         input.addEventListener('input', () => {
@@ -307,6 +319,8 @@ class FormValidator {
 
 A full-featured data table with sorting, filtering, pagination, and column resizing. This component transforms raw data into an interactive, sortable table with search and pagination controls.
 
+**Why this pattern matters**: Data tables are one of the most common UI components in business applications -- dashboards, admin panels, reporting tools, and any place where users need to browse, sort, and filter structured data. Building a reusable DataTable component teaches you about state management, event delegation, and efficient DOM updates.
+
 ```javascript
 // ============================================================
 // Data Table Component
@@ -317,10 +331,15 @@ A full-featured data table with sorting, filtering, pagination, and column resiz
 
 class DataTable {
   constructor(container, options = {}) {
+    // Accept both a DOM element and a CSS selector string
+    // This makes the component flexible: you can pass `document.getElementById('table')`
+    // or simply `'#table'`
     this.container = typeof container === 'string'
       ? document.querySelector(container)
       : container;
 
+    // Merge user options with sensible defaults
+    // The spread operator `{ ...options }` at the end lets users override any default
     this.options = {
       data: [],
       columns: [],
@@ -334,10 +353,13 @@ class DataTable {
       ...options,
     };
 
+    // Separate internal state from configuration
+    // This pattern makes the component predictable: state changes trigger re-renders,
+    // and the render function is a pure function of the state
     this.state = {
-      data: [...this.options.data],
-      filteredData: [],
-      displayData: [],
+      data: [...this.options.data],     // Original data (never modified)
+      filteredData: [],                  // Data after filtering
+      displayData: [],                   // Current page of filtered data
       currentPage: 1,
       pageSize: this.options.pageSize,
       sortColumn: null,
@@ -682,6 +704,8 @@ class DataTable {
 ## 31.3 HTTP Client with Interceptors
 
 A production-ready HTTP client featuring request/response interceptors, automatic auth token management, retry logic, and timeout handling. Built on top of the Fetch API.
+
+**Why this pattern matters**: Every web application needs to make HTTP requests, but raw `fetch` calls scattered across your codebase lead to duplicated logic for authentication, error handling, and retries. An HTTP client centralizes this logic in one place, following the "Don't Repeat Yourself" (DRY) principle. This pattern is the foundation for libraries like Axios.
 
 ```javascript
 // ============================================================

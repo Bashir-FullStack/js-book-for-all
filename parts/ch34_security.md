@@ -2,6 +2,8 @@
 
 Security is a critical aspect of web development. JavaScript, running in the browser and often on the server, is a primary target for attacks. This chapter covers common vulnerabilities, prevention strategies, and secure coding practices.
 
+**Why security matters for every developer:** Security is not a specialized skill reserved for "security teams." Every developer writes code that handles user input, processes authentication, and interacts with databases. A single vulnerability — an unescaped string, a missing validation check, a leaked secret — can expose millions of users. Understanding these attack vectors is part of being a responsible developer.
+
 ---
 
 ## 34.1 Common Vulnerabilities
@@ -10,7 +12,7 @@ Understanding the attack surface is the first step toward building secure applic
 
 ### 34.1.1 Overview of Web Vulnerabilities
 
-The OWASP Top 10 lists the most critical security risks. The most relevant to JavaScript developers include:
+The OWASP Top 10 lists the most critical security risks to web applications. Understanding these categories helps you recognize patterns — most attacks exploit the same small set of mistakes (trusting user input, failing to validate, missing authorization checks).
 
 | Vulnerability | Description |
 |---|---|
@@ -19,6 +21,8 @@ The OWASP Top 10 lists the most critical security risks. The most relevant to Ja
 | SQL Injection | Injecting SQL through user input |
 | Prototype Pollution | Modifying JavaScript object prototypes |
 | Open Redirect | Redirecting users to untrusted sites |
+
+**The root cause of most vulnerabilities:** Trusting user input. Users (and attackers) can send anything in form fields, URL parameters, headers, cookies, and request bodies. Every piece of external data must be treated as potentially hostile until validated and sanitized.
 
 ### 34.1.2 Why JavaScript Is a Target
 
@@ -41,11 +45,18 @@ The OWASP Top 10 lists the most critical security risks. The most relevant to Ja
 
 ## 34.2 XSS Prevention
 
-Cross-Site Scripting (XSS) occurs when an attacker injects malicious scripts into content viewed by other users.
+Cross-Site Scripting (XSS) occurs when an attacker injects malicious scripts into content viewed by other users. XSS is the most common web vulnerability because it exploits the fundamental mechanism of the web: the browser trusts content served from your domain. If an attacker can run JavaScript in your domain's context, they can do anything your application can do — read cookies, make requests, modify the page.
+
+**Three types of XSS, three defenses:**
+- Stored XSS: Sanitize input before storing it in the database
+- Reflected XSS: Encode output when rendering it in HTML
+- DOM-based XSS: Use safe DOM APIs (textContent instead of innerHTML)
 
 ### 34.2.1 Stored XSS
 
-Stored XSS is the most dangerous type. The malicious script is permanently stored on the target server (in a database, comment field, forum post, etc.).
+Stored XSS is the most dangerous type. The malicious script is permanently stored on the target server (in a database, comment field, forum post, etc.). Every user who views the infected content executes the attacker's script. Because the payload is stored server-side, it affects all users, not just the attacker.
+
+**Why stored XSS is so dangerous:** The attacker does not need to trick users into clicking a special link. The malicious code executes automatically whenever anyone loads the page containing it. This makes it ideal for mass attacks on user-generated content platforms.
 
 ```javascript
 // VULNERABLE: Directly inserting user input into HTML
@@ -74,7 +85,9 @@ comments.map(c => `<p>${sanitizeHTML(c.body)}</p>`).join('');
 
 ### 34.2.2 Reflected XSS
 
-Reflected XSS occurs when user input is immediately reflected in the server's response without sanitization.
+Reflected XSS occurs when user input is immediately reflected in the server's response without sanitization. The payload is not stored — it exists only in the URL or form data. The attacker tricks a victim into clicking a crafted link that contains the malicious payload.
+
+**How it works:** When a user submits a search query like `?q=<script>alert(1)</script>`, the server reflects the query back in the HTML response. The browser sees the script tag and executes it, thinking it came from the server. The defense is to HTML-encode all user-controlled data before inserting it into HTML.
 
 ```javascript
 // VULNERABLE: Echoing query parameters directly
@@ -108,7 +121,9 @@ app.get('/search', (req, res) => {
 
 ### 34.2.3 DOM-based XSS
 
-DOM-based XSS occurs entirely in the browser when JavaScript modifies the DOM with untrusted data.
+DOM-based XSS occurs entirely in the browser when JavaScript modifies the DOM with untrusted data. Unlike stored and reflected XSS, the payload never touches the server — the vulnerability is entirely in the client-side code. This makes it harder to detect with server-side security tools.
+
+**Why it happens:** JavaScript has direct access to the DOM and can insert arbitrary HTML via `innerHTML`, `outerHTML`, or `document.write()`. If any of these sinks receive data from an attacker-controlled source (URL hash, query parameter, `document.referrer`), an attacker can inject scripts that execute in the page context.
 
 ```javascript
 // VULNERABLE: Writing user-controlled data to the DOM unsafely
@@ -340,7 +355,11 @@ function renderUserPage(user) {
 
 ### 34.3.1 JWT (JSON Web Tokens)
 
-JWTs are a common method for stateless authentication.
+JWTs are a common method for stateless authentication. A JWT is a signed token that contains claims (user ID, role, expiration). The server verifies the signature to authenticate the user without storing session state.
+
+**Why JWTs are popular:** They are self-contained — the token itself carries all the information needed to authenticate. This means the server does not need to look up sessions in a database, making them ideal for distributed systems and microservices.
+
+**Security considerations:** JWTs are signed, not encrypted. Anyone can read the payload. Never put sensitive data (passwords, secrets) in a JWT. Always verify the signature on the server and check expiration. Use short-lived access tokens (15 minutes) with refresh tokens for long-lived sessions.
 
 ```javascript
 import jwt from 'jsonwebtoken';
@@ -403,6 +422,15 @@ function verifyTokenRSA(token) {
 ```
 
 ### 34.3.2 Token Storage Best Practices
+
+How you store authentication tokens determines how vulnerable they are to theft. The two main risks are XSS (attacker reads tokens from JavaScript-accessible storage) and CSRF (attacker makes requests that include tokens).
+
+**The security tradeoff:**
+- `localStorage`: Accessible via JavaScript, vulnerable to XSS. Simple to use but risky.
+- `sessionStorage`: Same as localStorage but scoped to the tab. Still vulnerable to XSS.
+- `HttpOnly` cookies: Not accessible via JavaScript, immune to XSS token theft. But vulnerable to CSRF (cookies are sent automatically with requests), which is why `SameSite` and CSRF tokens are important.
+
+The recommended approach is HttpOnly cookies with `SameSite=Strict` — this prevents both XSS token theft and CSRF attacks.
 
 ```javascript
 // INSECURE: Storing tokens in localStorage
@@ -547,6 +575,10 @@ app.get(
 ---
 
 ## 34.4 CORS (Cross-Origin Resource Sharing)
+
+CORS is a browser security mechanism that controls which origins can access your resources. Without CORS, any website could make requests to your API and read the responses, which would be a massive security hole. CORS lets servers specify which origins are allowed.
+
+**Why CORS exists:** The Same-Origin Policy blocks cross-origin requests by default. CORS is the exception mechanism — it lets servers explicitly grant access to specific origins. Without it, web applications could not use APIs from different domains, which would break the modern web.
 
 ### 34.4.1 How CORS Works
 
@@ -734,6 +766,10 @@ module.exports = {
 
 ## 34.5 Content Security Policy
 
+Content Security Policy (CSP) is a defense-in-depth layer that restricts which resources (scripts, styles, images, fonts, etc.) a page can load. Even if an attacker manages to inject malicious content, CSP can prevent it from executing.
+
+**Why CSP matters:** CSP is your last line of defense against XSS. If your input validation and output encoding have a gap, CSP can still block the injected script from running. It is not a substitute for proper input handling, but it significantly reduces the damage a successful XSS attack can cause.
+
 ### 34.5.1 CSP Directives
 
 ```javascript
@@ -909,6 +945,10 @@ app.get('/', (req, res) => {
 
 ### 34.6.1 Input Validation
 
+Input validation is the first line of defense. Never trust data from the client — it can be anything. Validate type, length, format, and range at the API boundary before processing.
+
+**Key principle:** Validate on the server, not just the client. Client-side validation improves user experience but provides no security — an attacker can bypass it entirely by sending requests directly to your API.
+
 ```javascript
 // Validate all user input at the boundary
 
@@ -971,6 +1011,10 @@ app.post('/register', validate(RegisterSchema), registerHandler);
 
 ### 34.6.2 Parameterized Queries
 
+SQL injection is one of the oldest and most dangerous web vulnerabilities. It occurs when user input is concatenated directly into SQL queries, allowing an attacker to modify the query structure.
+
+**How SQL injection works:** If a query is `SELECT * FROM users WHERE id = '${userId}'` and the attacker sends `1' OR '1'='1`, the query becomes `SELECT * FROM users WHERE id = '1' OR '1'='1'` — which returns all rows. Parameterized queries prevent this by separating the query structure from the data.
+
 ```javascript
 // INSECURE: String concatenation in SQL
 const userId = req.params.id;
@@ -1019,6 +1063,10 @@ function buildOrderQuery(column, direction) {
 ```
 
 ### 34.6.3 Prototype Pollution Prevention
+
+Prototype pollution attacks modify `Object.prototype`, which affects all objects in the application. If an attacker can inject properties into `Object.prototype`, they can alter the behavior of every object — bypassing authentication, escalating privileges, or causing denial of service.
+
+**Why it works:** JavaScript objects inherit from `Object.prototype`. If an attacker can set `Object.prototype.admin = true`, then every object in the application will have `admin === true`. This is why deep merge functions must filter out `__proto__`, `constructor`, and `prototype` keys.
 
 ```javascript
 // Prototype pollution attacks modify Object.prototype
@@ -1432,6 +1480,10 @@ async function initCamera() {
 
 ## 34.8 Security Headers
 
+Security headers are HTTP response headers that instruct the browser to enforce security policies. They are easy to add and provide significant protection with minimal effort. The `helmet` library for Express sets most of them automatically.
+
+**Why headers matter:** Even if your application code is secure, missing headers leave attack vectors open. Headers like HSTS force HTTPS, X-Frame-Options prevents clickjacking, and CSP blocks injected scripts. They are a defense-in-depth layer that costs almost nothing to implement.
+
 ```javascript
 // Essential security headers for Express
 
@@ -1629,6 +1681,8 @@ describe('Security Tests', () => {
 
 ## Summary
 
+Security is not a feature you add at the end — it must be considered from the beginning of every project. Regularly audit your dependencies, test for vulnerabilities, and stay informed about new attack vectors.
+
 | Security Area | Key Practices |
 |---|---|
 | XSS Prevention | Sanitize input, encode output, use CSP, DOMPurify, Trusted Types |
@@ -1640,4 +1694,4 @@ describe('Security Tests', () => {
 | Headers | Use helmet, enable HSTS, set proper CSP and Referrer-Policy |
 | Dependencies | Audit regularly, use lockfiles, monitor with Snyk/Dependabot |
 
-Security is not a feature you add at the end — it must be considered from the beginning of every project. Regularly audit your dependencies, test for vulnerabilities, and stay informed about new attack vectors.
+**The defense-in-depth principle:** No single security measure is sufficient. You need input validation AND output encoding AND CSP AND security headers AND proper authentication. Each layer catches what the others miss. Think of it as Swiss cheese defense — each slice has holes, but stacked together they block every attack.

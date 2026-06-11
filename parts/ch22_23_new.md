@@ -1,24 +1,41 @@
 ﻿# Chapter 22: Performance Optimization
 
-Performance is not an afterthought â€” it is a feature. Users expect applications to load fast and respond instantly. A one-second delay can reduce conversions by 7%. This chapter covers every angle of performance optimization in JavaScript, from measurement to memory management.
+Performance is not an afterthought — it is a feature. Users expect applications to load fast and respond instantly. A one-second delay can reduce conversions by 7%. This chapter covers every angle of performance optimization in JavaScript, from measurement to memory management.
+
+> **Why this matters:** Every millisecond of delay costs user engagement. Google found that 53% of mobile users abandon sites that take longer than 3 seconds to load. Performance optimization is not optional — it is a core engineering discipline that directly impacts business outcomes.
 
 ## 22.1 Measuring Performance
 
 You cannot optimize what you cannot measure. Before reaching for optimization techniques, you must understand how to profile your application and identify real bottlenecks.
 
+> **Key principle:** Always measure first, then optimize. Without measurement, you are guessing. With measurement, you are making informed engineering decisions.
+
 ### 22.1.1 performance.now()
 
 The `performance.now()` API provides high-resolution timestamps measured in milliseconds. Unlike `Date.now()`, it offers sub-millisecond precision, which is essential for benchmarking small code segments.
 
+> **Why not `Date.now()`?** `Date.now()` returns time in whole milliseconds and is subject to system clock adjustments. `performance.now()` returns a high-resolution time relative to the page load, with microsecond precision, making it ideal for benchmarking.
+
 ```javascript
 // Basic usage of performance.now()
+// The API works by capturing timestamps before and after a code block,
+// then computing the difference to measure execution time.
 const start = performance.now();
+
+// Simulate some work
+// Math.sqrt is computationally expensive, making it a good candidate for benchmarking
 let sum = 0;
 for (let i = 0; i < 1_000_000; i++) {
   sum += Math.sqrt(i);
 }
+
 const end = performance.now();
+// Subtracting the two timestamps gives us the elapsed time in milliseconds
 console.log(`Execution time: ${end - start} milliseconds`);
+
+// GOTCHA: performance.now() is monotonic — it never goes backward.
+// Date.now() can jump if the system clock is adjusted (e.g., NTP sync).
+// This makes performance.now() the correct choice for benchmarking.
 ```
 
 ```javascript
@@ -245,6 +262,8 @@ measureWebVitals();
 
 The Document Object Model is one of the most significant bottlenecks in web applications. Every DOM manipulation triggers browser work that can cascade into layout recalculations and repaints.
 
+> **The rendering pipeline explained:** When you change the DOM, the browser must: (1) recalculate styles (CSS), (2) reflow (compute layout/geometry), (3) repaint (fill pixels), and (4) composite (draw layers to screen). Each step is expensive, and reflows are especially costly because they block the main thread. Understanding this pipeline is the key to DOM performance.
+
 ### 22.2.1 Minimize DOM Operations
 
 ```javascript
@@ -428,8 +447,12 @@ new VirtualList(document.getElementById('scroll-container'), items);
 
 ### 22.2.5 Event Delegation
 
+> **Why event delegation works:** When an event fires on a child element, it bubbles up through the DOM tree. By attaching a single listener to a parent, you can handle events for all children. This reduces memory usage and avoids the overhead of managing thousands of listeners — especially important for dynamic content where elements are added and removed frequently.
+
 ```javascript
 // BAD: Attaching listener to every item
+// Each addEventListener call adds a new listener to memory.
+// With 10,000 items, you have 10,000 listeners in memory.
 document.querySelectorAll('.list-item').forEach(item => {
   item.addEventListener('click', (e) => {
     console.log('Clicked:', e.currentTarget.textContent);
@@ -437,6 +460,9 @@ document.querySelectorAll('.list-item').forEach(item => {
 });
 
 // GOOD: Single delegated listener
+// One listener handles ALL clicks on child elements.
+// e.target.closest('.list-item') traverses up from the clicked element
+// to find the closest ancestor matching the selector.
 document.getElementById('list').addEventListener('click', (e) => {
   const item = e.target.closest('.list-item');
   if (item) console.log('Clicked:', item.textContent);
@@ -449,15 +475,22 @@ document.getElementById('list').addEventListener('click', (e) => {
 
 ### 22.3.1 Avoid Memory Leaks
 
+> **The garbage collection cycle:** JavaScript uses a generational garbage collector. Short-lived objects go into the "young generation" and are collected frequently. Objects that survive multiple collections are promoted to the "old generation" and collected less often. Memory leaks happen when you accidentally keep references to objects that should be collected.
+
 ```javascript
 // Common memory leak: Event listeners not removed
+// Event listeners hold references to the callback function and its scope chain.
+// If the callback is a method that references `this`, the entire object stays in memory.
 class ChatWidget {
   constructor() {
     this.messageCount = 0;
+    // This arrow function captures `this`, keeping the ChatWidget instance alive
     this.handler = () => { this.messageCount++; };
     window.addEventListener('message', this.handler);
   }
   destroy() {
+    // MUST remove the listener to allow garbage collection
+    // Without this, the ChatWidget instance can never be collected
     window.removeEventListener('message', this.handler);
   }
 }
@@ -918,11 +951,14 @@ if ('serviceWorker' in navigator) {
 
 ### 22.6.1 How Garbage Collection Works
 
+> **Mark-and-sweep in detail:** The garbage collector has two phases. In the **mark phase**, it traverses the object graph starting from roots, marking every reachable object. In the **sweep phase**, it frees all unmarked objects. This is why circular references (e.g., A references B, B references A) are not a problem — if neither is reachable from a root, both are collected.
+
 ```javascript
 function example() {
   const localObj = { data: [1, 2, 3] }; // Eligible for GC when function exits
+  // This creates a global reference, keeping the object alive
   globalReference = localObj;            // NOT eligible for GC
-  globalReference = null;                // Now eligible for GC
+  globalReference = null;                // Now eligible for GC — no more references
 }
 function circular() {
   const a = {};
@@ -1384,13 +1420,17 @@ export default defineConfig({
 
 # Chapter 23: Testing & Debugging Strategies
 
-Testing is not about proving your code works â€” it is about building confidence that it works and keeping it working as your codebase evolves. This chapter covers comprehensive testing and debugging strategies for JavaScript applications.
+Testing is not about proving your code works — it is about building confidence that it works and keeping it working as your codebase evolves. This chapter covers comprehensive testing and debugging strategies for JavaScript applications.
+
+> **The cost of bugs:** A bug found in production costs 10-100x more to fix than one caught during development. Tests are your first line of defense. They catch regressions before users do.
 
 ## 23.1 Testing Fundamentals
 
 ### 23.1.1 Why Test
 
 Tests serve multiple purposes beyond finding bugs. They act as living documentation, enable safe refactoring, improve design through testability constraints, and provide a safety net for continuous integration.
+
+> **The four pillars of testing:** (1) **Regression prevention** — catch bugs before they reach users. (2) **Living documentation** — tests show how code is intended to be used. (3) **Design feedback** — untestable code often indicates poor design. (4) **Refactoring safety** — change code confidently knowing tests will catch mistakes.
 
 ```javascript
 // math.js
@@ -1453,6 +1493,8 @@ describe('User Registration Flow', () => {
 ### 23.1.3 Test Pyramid
 
 The test pyramid suggests having many unit tests (fast, cheap), fewer integration tests (moderate speed and cost), and very few E2E tests (slow, expensive, brittle).
+
+> **Why the pyramid shape matters:** Unit tests run in milliseconds, integration tests in seconds, E2E tests in minutes. If you have too many E2E tests, your CI pipeline becomes slow and fragile. If you have too few unit tests, you miss edge cases. The pyramid ensures fast feedback while maintaining comprehensive coverage.
 
 ```javascript
 // Many unit tests (bottom of pyramid)
@@ -1687,14 +1729,20 @@ describe('UserService', () => {
 
 ### 23.2.4 Mocking and Stubbing
 
+> **When to mock:** Mock external dependencies (APIs, databases, email services) to isolate the code under test. Do NOT mock the function you are testing — that defeats the purpose. Mock at the boundary of your system, not inside it.
+
+> **Common mistake:** Over-mocking. When you mock everything, your tests pass but don't actually verify real behavior. Aim for minimal mocking — only mock what you cannot control (network, time, random values, external services).
+
 ```javascript
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 describe('PaymentService', () => {
   let paymentService;
-  let mockStripe;
-  let mockEmailService;
+  let mockStripe;    // Replaces the real Stripe API with controlled test behavior
+  let mockEmailService; // Replaces the real email service to avoid sending real emails
   beforeEach(() => {
+    // vi.fn() creates a spy that tracks calls and arguments
+    // mockResolvedValue() makes the mock return a resolved Promise
     mockStripe = { charges: { create: vi.fn().mockResolvedValue({ id: 'charge_123', status: 'succeeded' }) } };
     mockEmailService = { send: vi.fn().mockResolvedValue({ sent: true }) };
     paymentService = new PaymentService(mockStripe, mockEmailService);
@@ -1944,37 +1992,72 @@ describe('Database Tests', () => {
 
 ## 23.4 Debugging Strategies
 
+> **Debugging mindset:** Debugging is a systematic process, not random guessing. The best developers follow a structured approach: reproduce the bug, form a hypothesis, test the hypothesis, and fix the root cause. Avoid the temptation to randomly change code hoping the bug disappears.
+
 ### 23.4.1 Binary Search Debugging
 
+> **The power of divide and conquer:** Binary search debugging cuts your search space in half with each step. If you have 1000 lines of code, you can find the bug in about 10 steps (log2(1000) ≈ 10). This is far more efficient than reading every line or randomly adding console.log statements.
+
 ```javascript
+// Binary search debugging: add logging at each step to find where the output
+// first deviates from expected behavior, then narrow down within that section.
 function complexOperation(data) {
   console.log('DEBUG: Step 1 - Input received');
+  // Step 1: Validate input
   const validated = validateInput(data);
+
   console.log('DEBUG: Step 2 - Processing');
+  // Step 2: Process
   const processed = processItems(validated);
+
   console.log('DEBUG: Step 3 - Filtering');
+  // Step 3: Filter
   const filtered = processed.filter(item => item.isValid);
+
   console.log('DEBUG: Step 4 - Sorting');
+  // Step 4: Sort
   const sorted = filtered.sort((a, b) => a.priority - b.priority);
+
   console.log('DEBUG: Step 5 - Formatting');
+  // Step 5: Format output
   return formatOutput(sorted);
 }
 ```
 
 ### 23.4.2 Rubber Duck Debugging
 
+> **Why this works:** When you explain code aloud, you are forced to slow down and articulate each step. This breaks your brain's pattern-matching shortcuts and reveals hidden assumptions. Many bugs are found not by the "listener" but by the speaker during the explanation process.
+
 ```javascript
+// Example of debugging by explanation
+// "Let me trace through this function step by step..."
+
 function findMaxProfit(prices) {
+  // "First, I need the minimum price seen so far"
   let minPrice = Infinity;
+  // "Then I need the maximum profit, starting at 0"
   let maxProfit = 0;
+
+  // "I iterate through each price"
   for (const price of prices) {
+    // "I update the minimum if current price is lower"
     if (price < minPrice) minPrice = price;
+    // "I calculate potential profit at this price"
     const potentialProfit = price - minPrice;
+    // "I update max profit if potential is higher"
     if (potentialProfit > maxProfit) maxProfit = potentialProfit;
   }
+
   return maxProfit;
 }
-// Trace through: prices = [7, 1, 5, 3, 6, 4]
+
+// Tracing: prices = [7, 1, 5, 3, 6, 4]
+// i=0: price=7, minPrice=Infinity -> minPrice=7, profit=0, maxProfit=0
+// i=1: price=1, minPrice=7 -> minPrice=1, profit=0, maxProfit=0
+// i=2: price=5, minPrice=1, profit=4, maxProfit=4
+// i=3: price=3, minPrice=1, profit=2, maxProfit=4
+// i=4: price=6, minPrice=1, profit=5, maxProfit=5
+// i=5: price=4, minPrice=1, profit=3, maxProfit=5
 // Result: 5
 ```
 
@@ -2249,6 +2332,8 @@ describe('Math operations', () => {
 
 ## 23.6 Integration Testing Patterns
 
+> **Integration vs. unit testing:** Unit tests verify individual functions in isolation. Integration tests verify that multiple components work together correctly. Integration tests catch bugs that unit tests miss — like incorrect API contracts, mismatched data formats, and incorrect wiring between components.
+
 ### 23.6.1 Testing Service Interactions
 
 ```javascript
@@ -2378,6 +2463,8 @@ describe('API Endpoints', () => {
 ## 23.7 E2E Testing Overview
 
 End-to-end (E2E) tests verify the entire application flow from the user's perspective. They simulate real user interactions in a browser environment.
+
+> **When to use E2E tests:** Use E2E tests for critical user journeys — login, checkout, registration, and other flows that directly impact revenue. Do NOT use E2E tests for edge cases or business logic — those belong in unit and integration tests. E2E tests are slow and brittle, so use them sparingly.
 
 ### 23.7.1 Playwright Setup and Configuration
 

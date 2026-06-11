@@ -6,11 +6,13 @@ JavaScript applications rarely exist in isolation. They fetch data from servers,
 
 ## 33.1 JSON Deep Dive
 
-JSON (JavaScript Object Notation) is the lingua franca of web APIs. Most developers know `JSON.parse` and `JSON.stringify`, but there's more depth here than you might expect.
+JSON (JavaScript Object Notation) is the lingua franca of web APIs. Most developers know `JSON.parse` and `JSON.stringify`, but there is more depth here than you might expect.
+
+**Why JSON matters:** JSON is the standard format for data exchange between JavaScript clients and servers. Understanding its quirks — like type coercion during parsing, the inability to handle Dates and circular references natively, and the performance implications of large payloads — is essential for building reliable applications.
 
 ### JSON.parse with Reviver
 
-The reviver function lets you transform values during parsing. It receives each key-value pair and can modify, replace, or remove values.
+The reviver function lets you transform values during parsing. It receives each key-value pair and can modify, replace, or remove values. The reviver is called bottom-up: nested values are processed before their parent objects, which lets you transform leaf values and have the results propagate upward.
 
 ```javascript
 const json = '{"name":"Alice","dob":"1990-05-15","scores":[95,87,92]}';
@@ -56,7 +58,10 @@ console.log(sanitized); // { name: 'Bob', age: 30 }
 
 ### JSON.stringify with Replacer and Space
 
-The replacer parameter controls which values are serialized and how they're transformed. The space parameter controls formatting.
+The replacer parameter controls which values are serialized and how they are transformed. The space parameter controls formatting. Understanding these parameters is important because:
+- The replacer lets you filter out sensitive fields (like passwords) before they leave the client
+- The space parameter makes output human-readable for debugging but increases payload size for production
+- Function values and `undefined` are silently dropped by default — this can cause subtle bugs if you expect them to be preserved
 
 ```javascript
 const user = {
@@ -118,7 +123,9 @@ console.log(JSON.stringify(data, null, 4));
 
 ### Circular Reference Handling
 
-JSON.stringify throws a `TypeError` on circular references. There are several strategies to handle them.
+JSON.stringify throws a `TypeError` on circular references. This is because JSON is a tree format — it cannot represent cycles. Circular references commonly occur with tree structures (parent-child relationships) or when objects reference each other. There are several strategies to handle them.
+
+**Why this happens:** JSON is a directed acyclic graph format. If object A references B and B references A, there is no way to represent this without a cycle, which JSON does not support.
 
 ```javascript
 // Strategy 1: Detect and remove circular refs
@@ -362,7 +369,9 @@ console.log(validateSchema(userSchema, {
 
 ## 33.2 Fetch API Complete Guide
 
-The `fetch` API is the modern way to make HTTP requests in the browser and Node.js (18+).
+The `fetch` API is the modern way to make HTTP requests in the browser and Node.js (18+). It replaced XMLHttpRequest because it uses Promises (works with async/await), has a cleaner API, and supports streaming responses.
+
+**Key difference from XMLHttpRequest:** Fetch does not reject on HTTP error status codes (404, 500, etc.). It only rejects on network failures. This means you must always check `response.ok` or `response.status` to handle server errors.
 
 ### Basic GET
 
@@ -513,16 +522,21 @@ const data2 = await clone.json(); // works because we cloned
 
 ### Error Handling Patterns
 
+Proper error handling in fetch requires distinguishing between network errors (fetch rejects) and HTTP errors (fetch resolves but response.ok is false). The wrapper pattern below handles both cases cleanly.
+
 ```javascript
 // Pattern 1: Wrapper function
+// This wraps fetch so you never forget to check response.ok.
+// It also reads the error body to provide more context in the error message.
 async function fetchJSON(url, options = {}) {
   const response = await fetch(url, options);
 
   if (!response.ok) {
+    // Read the error body — many APIs include a message field
     const text = await response.text().catch(() => '');
     const error = new Error(`HTTP ${response.status}: ${response.statusText}`);
-    error.status = response.status;
-    error.body = text;
+    error.status = response.status; // Attach status code for programmatic handling
+    error.body = text; // Attach response body for debugging
     throw error;
   }
 
@@ -530,6 +544,9 @@ async function fetchJSON(url, options = {}) {
 }
 
 // Pattern 2: Retry with exponential backoff
+// Network failures are often transient. Retrying with increasing delays
+// gives the server time to recover. The delay doubles each attempt
+// (1s, 2s, 4s) to avoid hammering a struggling server.
 async function fetchWithRetry(url, options = {}, retries = 3) {
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
@@ -537,6 +554,7 @@ async function fetchWithRetry(url, options = {}, retries = 3) {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
     } catch (err) {
+      // If this is the last attempt, throw the error
       if (attempt === retries - 1) throw err;
       const delay = Math.pow(2, attempt) * 1000; // 1s, 2s, 4s
       await new Promise(r => setTimeout(r, delay));
@@ -545,6 +563,9 @@ async function fetchWithRetry(url, options = {}, retries = 3) {
 }
 
 // Pattern 3: Network vs HTTP errors
+// This pattern returns a result object instead of throwing,
+// which is useful when you want to handle errors in the UI
+// rather than in a try/catch block.
 async function robustFetch(url, options) {
   try {
     const response = await fetch(url, options);
@@ -752,7 +773,13 @@ try {
 
 ## 33.3 REST API Patterns
 
+REST (Representational State Transfer) is an architectural style for designing networked applications. Understanding REST conventions helps you build predictable APIs and consume third-party APIs more effectively.
+
+**Core principles:** Resources are identified by URLs, operations are defined by HTTP methods (GET, POST, PUT, PATCH, DELETE), and state is represented in standard formats (usually JSON).
+
 ### RESTful URL Design
+
+Consistent URL design makes APIs intuitive. Use nouns for resources, plural for collections, and HTTP methods to indicate operations.
 
 ```
 GET    /api/users           → list users
@@ -823,6 +850,10 @@ const updated = await api.patch('/users/1', { role: 'admin' });
 ```
 
 ### Status Codes Reference
+
+HTTP status codes tell the client what happened with their request. Using the right status code is important because clients (browsers, fetch wrappers, API tools) rely on them to determine how to handle the response.
+
+**Common mistake:** Returning 200 for everything, including errors. This forces clients to parse the response body to determine if the request succeeded, making error handling inconsistent and harder to debug.
 
 ```javascript
 // 2xx Success
@@ -1010,7 +1041,9 @@ const apiWithParam = new RESTClient('https://api.example.com', {
 
 ## 33.4 GraphQL Basics
 
-GraphQL provides a single endpoint with a flexible query language.
+GraphQL provides a single endpoint with a flexible query language. Unlike REST, where the server defines the shape of each response, GraphQL lets the client specify exactly what data it needs. This eliminates over-fetching (getting more data than needed) and under-fetching (needing multiple requests to get related data).
+
+**Key difference from REST:** In REST, each endpoint returns a fixed data structure. In GraphQL, you describe the exact shape of the data you want, and the server returns only that. One request can fetch data that would take multiple REST calls.
 
 ### Queries
 
@@ -1186,7 +1219,9 @@ if (result.ok) {
 
 ## 33.5 WebSockets
 
-WebSockets provide persistent, bidirectional communication between client and server.
+WebSockets provide persistent, bidirectional communication between client and server. Unlike HTTP requests (which are one-shot: client sends, server responds, connection closes), WebSockets keep a single connection open, allowing both sides to send messages at any time.
+
+**When to use WebSockets:** Real-time applications like chat, live dashboards, multiplayer games, collaborative editing, and live notifications. When you need the server to push data to the client without the client polling, WebSockets are the standard solution.
 
 ### Basic WebSocket API
 
@@ -1347,7 +1382,9 @@ class WebSocketWithHeartbeat extends SmartWebSocket {
 
 ## 33.6 Server-Sent Events
 
-SSE provides a simple way to stream data from server to client over HTTP.
+SSE provides a simple way to stream data from server to client over HTTP. Unlike WebSockets, SSE is unidirectional (server to client only) and uses standard HTTP, making it easier to implement, debug, and work with proxies and load balancers.
+
+**When to use SSE vs WebSockets:** Use SSE when you only need server-to-client streaming (live feeds, notifications, progress updates). Use WebSockets when you need bidirectional communication (chat, gaming, collaborative editing). SSE also automatically reconnects, which simplifies error handling.
 
 ### EventSource API
 
@@ -1467,7 +1504,11 @@ progress.addEventListener('complete', (e) => {
 
 ## 33.7 Data Transformation
 
+Raw API responses rarely match the shape your UI needs. Data transformation is the process of reshaping, filtering, and combining API data into the format your application requires. Mastering these patterns reduces complexity in your components and makes your data layer more maintainable.
+
 ### Array Methods for API Data
+
+The array methods (filter, map, reduce, sort, find) are the building blocks of data transformation. Chaining them together lets you express complex data pipelines concisely.
 
 ```javascript
 const apiData = [
@@ -1840,14 +1881,14 @@ await api.del(`/users/${newUser.id}`);
 
 ## Summary
 
-This chapter covered the essential data handling patterns in JavaScript:
+This chapter covered the essential data handling patterns in JavaScript. Each section builds on the previous — you parse JSON from APIs, handle errors gracefully, transform the data for your UI, and cache it to avoid redundant requests.
 
-- **JSON**: Parsing with revivers, serialization with replacers, circular reference handling, `toJSON` methods, performance considerations, and schema validation
-- **Fetch API**: Complete HTTP client with headers, options, error handling, abort controllers, progress tracking, and file uploads
-- **REST Patterns**: URL design, status codes, pagination, filtering, rate limiting, and versioning
-- **GraphQL**: Queries, mutations, variables, fragments, and error handling
-- **WebSockets**: Real-time bidirectional communication with reconnection and heartbeat patterns
-- **SSE**: Server-to-client streaming with automatic reconnection
-- **Data Transformation**: Array methods, pagination helpers, normalization, and caching strategies
+- **JSON**: Parsing with revivers, serialization with replacers, circular reference handling, `toJSON` methods, performance considerations, and schema validation. The reviver and replacer functions give you fine-grained control over how data enters and leaves your application
+- **Fetch API**: Complete HTTP client with headers, options, error handling, abort controllers, progress tracking, and file uploads. Always check `response.ok` — fetch does not reject on HTTP errors
+- **REST Patterns**: URL design, status codes, pagination, filtering, rate limiting, and versioning. Consistent REST conventions make APIs predictable and easier to consume
+- **GraphQL**: Queries, mutations, variables, fragments, and error handling. GraphQL eliminates over-fetching but requires more planning upfront
+- **WebSockets**: Real-time bidirectional communication with reconnection and heartbeat patterns. Use when you need persistent, low-latency communication
+- **SSE**: Server-to-client streaming with automatic reconnection. Simpler than WebSockets for unidirectional data flow
+- **Data Transformation**: Array methods, pagination helpers, normalization, and caching strategies. These patterns keep your data layer clean and your UI components focused on rendering
 
-Master these patterns and you'll handle any data flow scenario with confidence.
+Master these patterns and you will handle any data flow scenario with confidence.

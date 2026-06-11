@@ -17,9 +17,19 @@
 
 Node.js is a JavaScript runtime built on Chrome's V8 JavaScript engine. It allows developers to run JavaScript on the server side, enabling full-stack JavaScript development. Node.js uses an event-driven, non-blocking I/O model that makes it lightweight and efficient for building scalable network applications.
 
+Before Node.js, JavaScript was confined to the browser. Node.js changed this by embedding the V8 engine in a standalone runtime that can access the file system, network, and operating system -- the same capabilities that languages like Python, Java, and Ruby have always had. This means you can write both your frontend and backend in the same language, sharing code and logic across the entire stack.
+
+**Key concepts to understand:**
+- **Runtime**: The environment that executes your code. Node.js is a JavaScript runtime, just as the browser is a JavaScript runtime.
+- **V8 Engine**: The JavaScript engine that compiles and executes JavaScript code. V8 is what makes JavaScript fast.
+- **Event-driven**: Instead of waiting for one operation to finish before starting another, Node.js registers callbacks and moves on. When the operation completes, the callback is invoked.
+- **Non-blocking I/O**: File reads, network requests, and database queries do not block the main thread. This allows Node.js to handle thousands of concurrent connections on a single thread.
+
 ### V8 Engine
 
 The V8 engine is Google's open-source high-performance JavaScript and WebAssembly engine. It compiles JavaScript directly to native machine code before executing it. Node.js leverages V8 to provide fast execution of JavaScript code on the server.
+
+V8 uses Just-In-Time (JIT) compilation: it starts interpreting JavaScript code immediately, then identifies frequently executed code paths ("hot" functions) and compiles them to optimized machine code. This is why Node.js applications can be extremely fast for CPU-bound tasks -- the V8 engine is constantly optimizing the code it runs.
 
 ```javascript
 // V8 compiles JavaScript to machine code
@@ -35,6 +45,10 @@ console.log(fibonacci(40)); // 102334155
 ### Event-Driven, Non-Blocking I/O
 
 Node.js operates on a single-threaded event loop. Instead of creating new threads for each request, it handles I/O operations asynchronously. When an I/O operation is initiated, Node.js registers a callback and continues executing other code. Once the I/O completes, the callback is placed in the event queue and executed when the call stack is empty.
+
+This model is efficient for I/O-heavy workloads (like web servers handling many simultaneous requests) because the single thread never blocks waiting for data. For CPU-intensive tasks, you can use worker threads or child processes to avoid blocking the event loop.
+
+**The event loop explained:** Think of the event loop as a continuous cycle: (1) execute code on the call stack, (2) check for pending I/O callbacks, (3) execute those callbacks, (4) repeat. When you call `fs.readFile()`, Node.js delegates the file read to the operating system, registers a callback, and continues running other code. When the OS finishes reading the file, the callback is queued and executed when the event loop reaches it.
 
 ```javascript
 const fs = require('fs');
@@ -54,7 +68,15 @@ console.log('File read initiated, continuing execution...');
 
 ### npm Ecosystem
 
-npm (Node Package Manager) is the world's largest software registry. It provides access to hundreds of thousands of open-source packages that extend Node.js functionality.
+npm (Node Package Manager) is the world's largest software registry. It provides access to hundreds of thousands of open-source packages that extend Node.js functionality. Understanding npm is essential because virtually every Node.js project depends on third-party packages.
+
+**Key npm concepts:**
+- **`package.json`**: The manifest file that describes your project, its dependencies, scripts, and configuration. It is the single source of truth for your project's setup.
+- **`node_modules/`**: The directory where npm installs packages. This directory can be very large and should not be committed to version control.
+- **`package-lock.json`**: Records the exact version of every installed package, ensuring reproducible installs across machines and environments.
+- **Dependencies vs devDependencies**: Regular dependencies (`dependencies`) are needed in production. Development dependencies (`devDependencies`) are only needed during development (test frameworks, build tools, linters).
+
+**Gotcha:** Never blindly trust packages from npm without reviewing them. Supply chain attacks (malicious packages published to npm) are a real threat. Always check package popularity, maintenance status, and review the code before adding it to your project.
 
 ```bash
 # Initialize a new project
@@ -78,7 +100,21 @@ npm outdated
 
 ### When to Use Node.js
 
-Node.js excels in specific scenarios:
+Node.js excels in specific scenarios, but it is not the right tool for everything. Understanding its strengths and limitations helps you make better technology choices.
+
+**Node.js is ideal for:**
+- I/O-heavy workloads (file servers, API proxies, streaming)
+- Real-time applications (chat, collaboration, live dashboards)
+- Microservices (lightweight, fast-starting services)
+- Command-line tools and build systems
+- Prototyping and MVPs (rapid development with JavaScript)
+
+**Node.js is NOT ideal for:**
+- CPU-intensive computation (video encoding, machine learning, heavy math)
+- Applications requiring true parallelism (use Go, Rust, or Java instead)
+- Desktop GUI applications (use Electron, but understand the tradeoffs)
+
+**Why the event loop matters for CPU-bound work:** Since Node.js is single-threaded, a long-running CPU task blocks the entire event loop. No other requests can be processed until the CPU work completes. This is why Node.js is excellent for I/O-bound work (where the thread is idle most of the time waiting for data) but poor for CPU-bound work (where the thread is constantly busy computing).
 
 - **Real-time applications**: Chat applications, collaborative tools, live dashboards
 - **API servers**: RESTful APIs, GraphQL servers
@@ -118,7 +154,11 @@ server.listen(3000, () => {
 
 ## 27.2 File System Module (fs)
 
-The `fs` module provides an API for interacting with the file system. It allows you to read, write, delete, and manipulate files and directories.
+The `fs` module provides an API for interacting with the file system. It allows you to read, write, delete, and manipulate files and directories. The `fs` module is one of the most fundamental Node.js modules -- almost every server-side application needs to interact with the file system at some point.
+
+**Sync vs Async pattern:** The `fs` module offers both synchronous (`readFileSync`) and asynchronous (`readFile`) versions of most operations. Asynchronous versions are preferred in server applications because they do not block the event loop. Synchronous versions are acceptable in scripts and initialization code where blocking is not a concern.
+
+**Gotcha:** The callback pattern used by `fs` follows the "error-first callback" convention: the first argument to every callback is the error object (or `null` if no error occurred). Always check for errors first.
 
 ### Reading Files
 
@@ -128,7 +168,10 @@ The `fs` module provides an API for interacting with the file system. It allows 
 const fs = require('fs');
 
 // Basic readFile usage
+// The second argument ('utf8') tells Node.js to decode the buffer as a string.
+// Without it, you get a raw Buffer (binary data).
 fs.readFile('data.txt', 'utf8', (err, data) => {
+  // Always check for errors first (error-first callback convention)
   if (err) {
     console.error('Error:', err.message);
     return;
@@ -137,15 +180,19 @@ fs.readFile('data.txt', 'utf8', (err, data) => {
 });
 
 // Reading a file without encoding returns a Buffer
+// A Buffer is Node.js's way of handling binary data (raw bytes).
+// Use buffers for images, audio, PDFs, and any non-text files.
 fs.readFile('image.png', (err, buffer) => {
   if (err) {
     console.error('Error:', err.message);
     return;
   }
-  console.log('Buffer size:', buffer.length);
+  console.log('Buffer size:', buffer.length); // length in bytes
 });
 
-// Using promises
+// Using promises (preferred for modern Node.js code)
+// The fs.promises API wraps callback-based functions in Promises,
+// enabling async/await syntax which is cleaner and easier to read.
 const fsPromises = require('fs').promises;
 
 async function readWithPromises() {
@@ -166,11 +213,15 @@ readWithPromises();
 const fs = require('fs');
 
 // Blocking read - waits for completion
+// readFileSync blocks the entire event loop until the file is read.
+// This is fine for initialization scripts but should be avoided in
+// server request handlers where blocking would delay other requests.
 const data = fs.readFileSync('config.json', 'utf8');
 const config = JSON.parse(data);
 console.log(config);
 
 // Reading a non-existent file throws an error
+// Always wrap readFileSync in try/catch to handle missing files gracefully.
 try {
   const content = fs.readFileSync('nonexistent.txt', 'utf8');
 } catch (err) {
@@ -431,7 +482,15 @@ async function getFileStats(filename) {
 
 ### Streams
 
-Streams are objects that let you read or write data continuously rather than all at once. They are especially useful for processing large files.
+Streams are objects that let you read or write data continuously rather than all at once. They are especially useful for processing large files. Instead of loading an entire 1GB file into memory (which would likely crash your process), streams process it in small chunks.
+
+**Four types of streams:**
+- **Readable**: Source of data (e.g., reading a file, HTTP request body)
+- **Writable**: Destination for data (e.g., writing a file, HTTP response)
+- **Transform**: Modifies data as it passes through (e.g., compression, encryption)
+- **Duplex**: Both readable and writable (e.g., TCP socket)
+
+**Why streams matter:** Without streams, reading a large file requires loading the entire file into memory. With streams, you process one chunk at a time, keeping memory usage constant regardless of file size. For a 10GB file, a stream-based approach uses the same memory as a 1MB file.
 
 #### Readable Streams
 
@@ -571,7 +630,9 @@ echoStream.write('World');
 
 ## 27.3 HTTP Module
 
-The `http` module allows Node.js to transfer data over the HyperText Transfer Protocol (HTTP).
+The `http` module allows Node.js to transfer data over the HyperText Transfer Protocol (HTTP). This is the foundation of web servers and APIs. When you visit a website, your browser sends an HTTP request to a server, which processes it and sends back an HTTP response. The `http` module lets you create these servers in Node.js.
+
+**HTTP basics:** HTTP is a request-response protocol. A client (usually a browser) sends a request with a method (GET, POST, etc.), a URL, headers, and optionally a body. The server responds with a status code, headers, and a body. The `http` module provides objects representing both the request (`IncomingMessage`) and the response (`ServerResponse`).
 
 ### Creating an HTTP Server
 
@@ -604,7 +665,11 @@ server2.listen(8080, '127.0.0.1', () => {
 const http = require('http');
 
 const server = http.createServer((req, res) => {
-  // Request object properties
+  // Request object (IncomingMessage) contains all information about the incoming request:
+  // - url: The path portion of the URL (e.g., '/users?page=1')
+  // - method: HTTP method (GET, POST, PUT, DELETE, etc.)
+  // - headers: Object containing all request headers
+  // The request body is not directly available -- it arrives in chunks via events
   console.log('URL:', req.url);
   console.log('Method:', req.method);
   console.log('Headers:', req.headers);

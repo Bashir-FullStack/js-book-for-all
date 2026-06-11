@@ -2,11 +2,15 @@
 
 > Dense reference for daily use. Print this page.
 
+This chapter is designed as a quick lookup reference, not a tutorial. Each section includes the most commonly used patterns, with concise notes on *why* certain approaches are preferred. Keep this page bookmarked for daily coding sessions.
+
 ---
 
 ## 30.1 Variables & Types
 
 ### var / let / const Comparison
+
+**Why this matters**: `var` has function-level scoping which leads to unexpected behavior in loops and conditionals. `let` and `const` have block-level scoping, which is what you almost always want. Use `const` by default and `let` only when you need to reassign.
 
 | Feature | var | let | const |
 |---------|-----|-----|-------|
@@ -14,33 +18,39 @@
 | Hoisting | Yes (init `undefined`) | Yes (TDZ) | Yes (TDZ) |
 | Reassign | Yes | Yes | No |
 | Redeclare | Yes | No | No |
-| Global prop | Yes | No | No |
+| Global prop | Yes (adds to window) | No | No |
 
 ```js
-var x = 1;    // function-scoped, hoisted
+var x = 1;    // function-scoped, hoisted -- AVOID in modern code
 let y = 2;    // block-scoped, TDZ before decl
-const z = 3;  // block-scoped, cannot reassign
+const z = 3;  // block-scoped, cannot reassign -- PREFER this
 ```
 
 ### Type Checking Methods
 
+**Why this matters**: JavaScript's type system is quirky. `typeof null` returns `"object"` due to a historical bug, and `typeof []` also returns `"object"`. Knowing the right method for each type prevents subtle bugs.
+
 | Method | Returns | Use Case |
 |--------|---------|----------|
-| `typeof x` | `"string"`, `"number"`, `"boolean"`, `"undefined"`, `"object"`, `"function"`, `"symbol"`, `"bigint"` | Primitives |
-| `x instanceof Obj` | `true` / `false` | Object instances |
-| `Array.isArray(x)` | `true` / `false` | Arrays |
-| `Object.prototype.toString.call(x)` | `"[object Type]"` | Precise type |
-| `Number.isNaN(x)` | `true` / `false` | Strict NaN check |
-| `Number.isFinite(x)` | `true` / `false` | Strict finite check |
+| `typeof x` | `"string"`, `"number"`, `"boolean"`, `"undefined"`, `"object"`, `"function"`, `"symbol"`, `"bigint"` | Primitives (but not reliable for `null`, arrays, or objects) |
+| `x instanceof Obj` | `true` / `false` | Object instances (breaks across iframes) |
+| `Array.isArray(x)` | `true` / `false` | Arrays (the correct way) |
+| `Object.prototype.toString.call(x)` | `"[object Type]"` | Precise type detection |
+| `Number.isNaN(x)` | `true` / `false` | Strict NaN check (unlike global `isNaN`) |
+| `Number.isFinite(x)` | `true` / `false` | Strict finite check (unlike global `isFinite`) |
 
 ```js
-typeof null          // "object" (known bug)
-typeof []            // "object"
-Array.isArray([])    // true
-Object.prototype.toString.call([]) // "[object Array]"
+typeof null          // "object" (known bug -- always has been, never fixed)
+typeof []            // "object" (arrays are objects)
+Array.isArray([])    // true (the correct way to check for arrays)
+Object.prototype.toString.call([]) // "[object Array]" (most precise)
+Number.isNaN(NaN)    // true
+isNaN("hello")       // true -- global isNaN coerces first (misleading!)
 ```
 
 ### Type Conversion Table
+
+**Why this matters**: JavaScript's implicit type coercion rules are complex and counterintuitive. Knowing these conversions prevents bugs like `"5" + 3` returning `"53"` instead of `8`. When in doubt, use explicit conversion.
 
 | Input | `Boolean()` | `Number()` | `String()` |
 |-------|-------------|------------|------------|
@@ -138,6 +148,8 @@ null ?? "default"   // "default"
 
 ### Nullish Coalescing vs OR
 
+**Why this matters**: `||` treats `0`, `""`, and `false` as falsy, which means it replaces valid values with defaults. `??` only treats `null` and `undefined` as "missing," which is usually what you want for default values. Use `??` when `0`, `""`, or `false` are valid values.
+
 | Expression | `\|\|` | `??` |
 |------------|--------|------|
 | `0 ?? "d"` | `"d"` | `0` |
@@ -147,8 +159,8 @@ null ?? "default"   // "default"
 | `undefined ?? "d"` | `"d"` | `"d"` |
 
 ```js
-const port = config.port ?? 3000;  // 0 is valid, use ??
-const port = config.port || 3000;  // 0 would be replaced
+const port = config.port ?? 3000;  // 0 is valid, use ?? to preserve it
+const port = config.port || 3000;  // 0 would be replaced with 3000 (bug!)
 ```
 
 ### Assignment Operators
@@ -511,13 +523,15 @@ str.replace(/_([a-z])/g, (_, c) => c.toUpperCase())
 
 ### Function Types Comparison
 
+**Why this matters**: Each function type has different behavior for `this` binding, hoisting, and the `arguments` object. Arrow functions lexically bind `this` (inherit from enclosing scope), which makes them ideal for callbacks but unusable as constructors.
+
 | Feature | Declaration | Expression | Arrow | Async |
 |---------|-------------|------------|-------|-------|
 | Name | Required | Optional | N/A | N/A |
-| Hoist | Yes | No | No | No |
-| `this` | Dynamic | Dynamic | Lexical | Lexical |
-| `arguments` | Yes | Yes | No | Yes (async fn) |
-| Constructor | Yes | Yes | No | No |
+| Hoist | Yes (usable before declaration) | No | No | No |
+| `this` | Dynamic (call-site) | Dynamic (call-site) | Lexical (enclosing scope) | Lexical |
+| `arguments` | Yes | Yes | No (use rest params) | Yes (async fn) |
+| Constructor | Yes (can use `new`) | Yes | No (throws TypeError) | No |
 | `prototype` | Yes | Yes | No | No |
 
 ```js
@@ -732,13 +746,15 @@ el.addEventListener("myEvent", (e) => {
 
 ### Callback vs Promise vs Async/Await
 
+**Why this matters**: JavaScript's async patterns evolved over time. Callbacks led to "callback hell" (deeply nested code). Promises flattened the nesting with chaining. Async/await makes async code look synchronous, which is the easiest to read and debug. Always prefer async/await for new code.
+
 | Feature | Callbacks | Promises | Async/Await |
 |---------|-----------|----------|-------------|
-| Readability | Nested | Chainable | Synchronous-like |
-| Error handling | Manual | `.catch()` | `try/catch` |
-| Composition | Difficult | `.all()/.race()` | Sequential/parallel |
-| Debugging | Hard stack traces | Better | Best |
-| Return value | None | Promise | Promise |
+| Readability | Nested (callback hell) | Chainable | Synchronous-like (easiest to read) |
+| Error handling | Manual (error-first callbacks) | `.catch()` | `try/catch` (familiar syntax) |
+| Composition | Difficult | `.all()/.race()` | Sequential/parallel with variables |
+| Debugging | Hard (broken stack traces) | Better (stack traces work) | Best (step through like sync code) |
+| Return value | None | Promise | Promise (must be awaited) |
 
 ### Promise Methods
 
@@ -773,45 +789,51 @@ const first = await Promise.any([fetch1(), fetch2()]);
 ### Common Async Patterns
 
 ```js
-// Sequential
+// Sequential -- each await waits for the previous one to complete
+// Use when: the second operation depends on the first's result
 async function sequential() {
   const a = await fetchA();
-  const b = await fetchB(a);
+  const b = await fetchB(a); // depends on a
   return b;
 }
 
-// Parallel
+// Parallel -- both operations run simultaneously
+// Use when: operations are independent and you want maximum speed
 async function parallel() {
   const [a, b] = await Promise.all([fetchA(), fetchB()]);
   return { a, b };
 }
 
-// Error handling
+// Error handling -- always wrap async code in try/catch
+// The finally block runs whether or not an error occurred
 async function safe() {
   try {
     const data = await fetch("/api");
+    if (!data.ok) throw new Error(`HTTP ${data.status}`);
     return data;
   } catch (err) {
     console.error(err);
     return null;
   } finally {
-    // always runs
+    // always runs -- use for cleanup (hide loading spinners, close connections)
   }
 }
 
-// Retry with delay
+// Retry with exponential backoff -- handles transient network failures
+// Each retry waits longer than the previous one to avoid overwhelming the server
 async function retry(fn, retries = 3, delay = 1000) {
   for (let i = 0; i < retries; i++) {
     try {
       return await fn();
     } catch (err) {
-      if (i === retries - 1) throw err;
+      if (i === retries - 1) throw err; // Last retry failed, give up
       await new Promise(r => setTimeout(r, delay));
     }
   }
 }
 
-// Timeout
+// Timeout -- prevents a slow request from hanging forever
+// Promise.race resolves with whichever promise settles first
 async function withTimeout(promise, ms) {
   const timeout = new Promise((_, reject) =>
     setTimeout(() => reject(new Error("Timeout")), ms)
@@ -819,7 +841,7 @@ async function withTimeout(promise, ms) {
   return Promise.race([promise, timeout]);
 }
 
-// Debounce async
+// Debounce async -- delays execution until a pause in calls
 function debounce(fn, ms) {
   let timer;
   return (...args) => {
@@ -830,16 +852,16 @@ function debounce(fn, ms) {
   };
 }
 
-// Async iteration
+// Async iteration -- process items one at a time (sequential)
 async function processAll(items) {
   for (const item of items) {
-    await processItem(item);
+    await processItem(item); // waits for each to finish before starting next
   }
 }
 
-// Parallel map
+// Parallel map -- process all items simultaneously
 async function mapAsync(items, fn) {
-  return Promise.all(items.map(fn));
+  return Promise.all(items.map(fn)); // all items start immediately
 }
 ```
 
@@ -1384,29 +1406,33 @@ const __dirname = dirname(__filename);
 
 ## Quick Lookup: Common One-Liners
 
+These are the most frequently used utility patterns. Each includes a brief note on when to use it.
+
 ```js
-// Sleep
+// Sleep -- pause execution for N milliseconds (use in async functions)
 await new Promise(r => setTimeout(r, 1000));
 
-// Deep clone (modern)
+// Deep clone (modern) -- handles Dates, Maps, Sets, circular references
+// Preferred over JSON.parse(JSON.stringify()) which loses many types
 structuredClone(obj);
 
-// Generate random ID
-crypto.randomUUID();
-Math.random().toString(36).slice(2);
+// Generate random ID -- two approaches for different use cases
+crypto.randomUUID(); // UUID v4, cryptographically secure, hyphenated format
+Math.random().toString(36).slice(2); // Short random string, not guaranteed unique
 
 // Check if object is empty
 Object.keys(obj).length === 0;
 
-// Deep equal
-structuredClone(a) === structuredClone(b); // false (reference)
-JSON.stringify(a) === JSON.stringify(b); // fast but fragile
-// Better: use a library or recursive compare
+// Deep equal -- two approaches with different trade-offs
+structuredClone(a) === structuredClone(b); // false (reference comparison, always wrong)
+JSON.stringify(a) === JSON.stringify(b); // fast but fragile (loses functions, undefined, etc.)
+// Better: use a library like lodash isEqual, or write a recursive compare
 
 // Get URL params
 new URLSearchParams(location.search).get("key");
 
-// Debounce
+// Debounce -- delays execution until a pause in calls
+// Use for: search-as-you-type, resize handlers, input validation
 const debounce = (fn, ms) => {
   let t;
   return (...args) => {
@@ -1415,7 +1441,8 @@ const debounce = (fn, ms) => {
   };
 };
 
-// Throttle
+// Throttle -- limits execution to once per interval
+// Use for: scroll handlers, mousemove, button clicks to prevent spamming
 const throttle = (fn, ms) => {
   let last = 0;
   return (...args) => {
@@ -1427,21 +1454,22 @@ const throttle = (fn, ms) => {
   };
 };
 
-// Clamp
+// Clamp -- restrict a value to a range
 Math.max(min, Math.min(max, value));
 
-// Random int
+// Random int -- inclusive range [min, max]
 Math.floor(Math.random() * (max - min + 1)) + min;
 
 // Random from array
 arr[Math.floor(Math.random() * arr.length)];
 
-// Measure execution time
+// Measure execution time -- useful for performance profiling
 console.time("op");
 await heavyOperation();
 console.timeEnd("op");
 
-// Flatten object
+// Flatten object -- converts nested object to dot-notation keys
+// { a: { b: 1 } } becomes { "a.b": 1 }
 const flatten = (obj, prefix = "") =>
   Object.keys(obj).reduce((acc, k) => {
     const pre = prefix ? prefix + "." : k;

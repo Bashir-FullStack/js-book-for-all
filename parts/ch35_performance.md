@@ -2,13 +2,20 @@
 
 Performance is the difference between a user staying or leaving your application. This chapter covers the tools, techniques, and mental models needed to build fast, responsive JavaScript applications.
 
+**Why performance is a feature:** Users notice speed. A 100ms delay in search results can reduce conversions by 7%. A 1-second delay in page load can increase bounce rates by 32%. Performance is not an afterthought — it directly impacts user experience, business metrics, and accessibility (slower devices and connections need optimized code).
+
 ---
 
 ## 35.1 Measuring Performance
 
 ### 35.1.1 `performance.now()` and High-Resolution Timers
 
-The `performance.now()` method provides sub-millisecond timestamps, making it far more precise than `Date.now()`.
+The `performance.now()` method provides sub-millisecond timestamps, making it far more precise than `Date.now()`. The difference matters because many JavaScript operations complete in microseconds — `Date.now()` rounds to milliseconds and can show 0ms for operations that actually take time.
+
+**Why `performance.now()` is better:**
+- Precision: `performance.now()` has microsecond resolution (1/1000th of a millisecond)
+- Monotonicity: `performance.now()` is guaranteed to never go backward, even if the system clock is adjusted. `Date.now()` can jump if the system time changes
+- Origin: `performance.now()` is relative to the page load time, making it ideal for measuring durations within a page session
 
 ```javascript
 // ❌ Before: Using Date.now() — limited to millisecond precision
@@ -141,7 +148,12 @@ async function recordPerformance() {
 
 ### 35.1.5 Core Web Vitals
 
-Core Web Vitals are user-centric metrics that measure loading, interactivity, and visual stability.
+Core Web Vitals are user-centric metrics that measure loading, interactivity, and visual stability. Google uses these metrics for search ranking, so they directly affect SEO. More importantly, they measure what users actually experience — not how fast your server responds, but how fast the page feels.
+
+**The three Core Web Vitals:**
+- **LCP (Largest Contentful Paint):** How long it takes for the largest visible element to render. Measures perceived loading speed. Target: under 2.5 seconds
+- **INP (Interaction to Next Paint):** How long it takes for the page to respond to user input. Measures responsiveness. Target: under 200ms
+- **CLS (Cumulative Layout Shift):** How much the page layout jumps around during loading. Measures visual stability. Target: under 0.1
 
 ```javascript
 // ❌ Before: No visibility into Core Web Vitals
@@ -238,7 +250,12 @@ function measureFID() {
 
 ### 35.2.1 Debouncing and Throttling
 
-Debouncing delays execution until a pause in events. Throttling limits execution to a fixed interval.
+Debouncing delays execution until a pause in events. Throttling limits execution to a fixed interval. Both prevent excessive function calls, but they solve different problems:
+
+- **Debounce:** Wait until the user stops doing something (e.g., stop searching while typing, search 300ms after the last keystroke)
+- **Throttle:** Do something at most once per interval (e.g., update a progress bar at most once per 16ms during scrolling)
+
+**Why this matters:** Without debouncing/throttling, a search input fires an API request on every keystroke (3 per second while typing fast). A scroll handler fires 60+ times per second. These unnecessary calls waste bandwidth, drain battery, and can overwhelm your server.
 
 ```javascript
 // ❌ Before: Handler fires on every keystroke
@@ -310,7 +327,12 @@ window.addEventListener('scroll', throttleRAF(() => {
 
 ### 35.2.2 `requestAnimationFrame` for Visual Updates
 
-`requestAnimationFrame` synchronizes work with the browser's repaint cycle, avoiding unnecessary frames.
+`requestAnimationFrame` synchronizes work with the browser's repaint cycle, avoiding unnecessary frames. The browser repaints at 60fps (every ~16ms). If your animation runs faster than the display refreshes, you waste CPU doing work the user cannot see. If it runs slower, the animation stutters.
+
+**Why `requestAnimationFrame` beats `setTimeout`:**
+- Synchronized: The browser calls your function just before each repaint, so changes are always visible immediately
+- Efficient: When the tab is in the background, `requestAnimationFrame` pauses automatically, saving battery and CPU
+- Frame-accurate: You get exactly one callback per frame, no more, no less
 
 ```javascript
 // ❌ Before: Animating with setTimeout — causes jank
@@ -364,7 +386,15 @@ renderInChunks(Array.from({ length: 5000 }, (_, i) => `Item ${i}`));
 
 ### 35.2.3 Web Workers for Heavy Computation
 
-Web Workers run JavaScript on a background thread, keeping the main thread responsive.
+Web Workers run JavaScript on a background thread, keeping the main thread responsive. JavaScript is single-threaded by default — heavy computation blocks the main thread, freezing the UI until the computation finishes.
+
+**When to use Web Workers:**
+- Large data processing (filtering, sorting, transforming large arrays)
+- Complex calculations (image processing, cryptography, machine learning inference)
+- JSON parsing of large payloads
+- Any CPU-intensive work that would block the main thread for more than ~16ms
+
+**Limitation:** Workers cannot access the DOM. You communicate with them via `postMessage` and receive results back via `onmessage`. This is a deliberate design choice — DOM access from a background thread would create race conditions.
 
 ```javascript
 // ❌ Before: Blocking the main thread
@@ -657,7 +687,16 @@ document.addEventListener('scroll', handleScroll, { passive: true });
 
 ### 35.3.1 Reflow and Repaint
 
-Reflow recalculates layout. Repaint redraws pixels. Both are expensive.
+Reflow recalculates layout. Repaint redraws pixels. Both are expensive. Reflow is particularly costly because it can trigger a cascade — changing one element's size may require recalculating the layout of its parent and all siblings.
+
+**The browser rendering pipeline:**
+1. **JavaScript:** Execute event handlers, change DOM
+2. **Style:** Calculate which CSS rules apply to each element
+3. **Layout:** Compute the exact position and size of every element (reflow)
+4. **Paint:** Fill in pixels for each element (repaint)
+5. **Composite:** Combine layers into the final image on screen
+
+Layout and paint are expensive. The goal of performance optimization is to avoid triggering them unnecessarily.
 
 ```javascript
 // ❌ Before: Causes layout thrashing
@@ -746,7 +785,9 @@ el.classList.add('card-style');
 
 ### 35.3.3 CSS Containment
 
-CSS containment tells the browser that an element's internal layout is isolated, enabling optimizations.
+CSS containment tells the browser that an element's internal layout is isolated, enabling optimizations. Without containment, the browser must check the entire page whenever any element changes. With containment, the browser knows it only needs to re-layout the affected subtree.
+
+**Why containment matters:** In a complex page with many elements, a single change can trigger a full-page reflow. CSS containment limits the scope of layout changes, reducing the number of elements the browser needs to recalculate.
 
 ```css
 /* ❌ Before: No containment — browser must check everything */
@@ -844,6 +885,19 @@ function startAnimation() {
 
 ### 35.3.5 GPU-Accelerated Animations
 
+Some CSS properties are handled by the GPU's compositor thread, independent of the main thread. Animating these properties does not trigger layout or paint — only compositing, which is much faster.
+
+**GPU-composited properties (cheap to animate):**
+- `transform` (translate, scale, rotate, skew)
+- `opacity`
+
+**Layout-triggering properties (expensive to animate):**
+- `width`, `height`, `top`, `left`, `right`, `bottom`
+- `margin`, `padding`, `border-width`
+- `font-size`, `line-height`
+
+Always prefer animating `transform` and `opacity` for smooth 60fps animations. For example, instead of animating `left` to move an element, use `transform: translateX()`.
+
 ```css
 /* ❌ Before: Animating layout-triggering properties */
 .box {
@@ -890,6 +944,12 @@ function animateBox() {
 ```
 
 ### 35.3.6 Virtual Scrolling
+
+Virtual scrolling renders only the visible items in a list, not all of them. For a list of 10,000 items, you might only render 20-30 DOM nodes at a time, dramatically reducing memory usage and DOM manipulation time.
+
+**How it works:** A tall placeholder div gives the scrollbar the correct height. As the user scrolls, the visible portion is calculated, and only those items are rendered. The rendered items are positioned absolutely to align with the scroll position.
+
+**When to use virtual scrolling:** Lists with more than 100-200 items. Below that threshold, the overhead of virtual scrolling is not worth it. For massive lists (10,000+), virtual scrolling is essential — rendering that many DOM nodes would crash the browser.
 
 ```javascript
 // ❌ Before: Rendering all 10,000 items at once

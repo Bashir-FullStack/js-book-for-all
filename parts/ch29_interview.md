@@ -2,6 +2,8 @@
 
 > 100 questions organized by topic to help you prepare for JavaScript technical interviews.
 
+This chapter covers the most frequently asked JavaScript interview questions, organized from beginner to advanced. For each question, you will find not just the answer, but also context about why interviewers ask it and what they are looking for. Use this as a study guide, not a script -- interviewers can tell when you are reciting memorized answers versus demonstrating genuine understanding.
+
 ---
 
 ## Table of Contents
@@ -18,9 +20,13 @@
 
 ## Fundamentals
 
+The fundamentals section tests your core understanding of JavaScript. Interviewers start here to establish a baseline -- if you struggle with these concepts, it signals that deeper questions will be difficult. The key to answering well is to be concise but precise, and to give examples when possible.
+
 ### 1. What is JavaScript?
 
 **Answer:** JavaScript is a high-level, interpreted programming language that runs in browsers and on servers via Node.js. It supports multiple paradigms including imperative, functional, and object-oriented programming.
+
+**Why interviewers ask this:** This is a warm-up question to ease you into the interview. They are looking for confidence and clarity, not a textbook definition. Mentioning that JavaScript is event-driven and single-threaded shows deeper understanding.
 
 ```js
 console.log("Hello, world!");
@@ -34,12 +40,16 @@ console.log("Hello, world!");
 
 **Answer:** `==` performs type coercion before comparing values, while `===` (strict equality) compares both value and type without coercion. Always prefer `===` to avoid unexpected results.
 
+**Why interviewers ask this:** This tests whether you understand JavaScript's type coercion rules, which are a common source of bugs. It also reveals whether you follow modern best practices (always using `===`).
+
 ```js
-0 == false   // true
-0 === false  // false
-"5" == 5     // true
-"5" === 5    // false
+0 == false   // true  -- both coerced to 0
+0 === false  // false -- different types (number vs boolean)
+"5" == 5     // true  -- string "5" is coerced to number 5
+"5" === 5    // false -- different types (string vs number)
 ```
+
+**Tip:** A good follow-up answer is to mention that `===` is preferred because it is predictable and avoids subtle bugs. You might also mention `Object.is()` for special cases like `NaN === NaN`.
 
 **Difficulty:** Beginner
 
@@ -63,13 +73,25 @@ const c = 3;  // block scoped, immutable binding
 
 **Answer:** Hoisting is JavaScript's behavior of moving declarations to the top of their scope during compilation. Function declarations are fully hoisted, but `let` and `const` are in the temporal dead zone until their declaration.
 
+**Why interviewers ask this:** Hoisting reveals whether you understand JavaScript's compilation phase versus execution phase. Many bugs come from assuming code runs exactly top-to-bottom without understanding how declarations are processed first.
+
 ```js
 console.log(x); // undefined (var is hoisted, initialized to undefined)
 var x = 5;
 
 // console.log(y); // ReferenceError (let is in TDZ)
 // let y = 10;
+
+// Function declarations are fully hoisted -- you can call them before they appear
+sayHi(); // "Hi!" -- works because function declarations are hoisted
+function sayHi() { console.log("Hi!"); }
+
+// Function expressions are NOT fully hoisted
+// sayBye(); // TypeError: sayBye is not a function
+var sayBye = function() { console.log("Bye!"); };
 ```
+
+**Common mistake:** Beginners often think `let` and `const` are not hoisted at all. They are hoisted, but accessing them before the declaration throws a ReferenceError due to the "temporal dead zone" (TDZ). This is a safety feature that prevents using uninitialized variables.
 
 **Difficulty:** Beginner
 
@@ -105,18 +127,24 @@ document.querySelector("div").addEventListener("click", () => {
 
 **Answer:** A closure is a function that retains access to variables from its outer (lexical) scope even after the outer function has returned. Closures enable data encapsulation and factory patterns.
 
+**Why interviewers ask this:** Closures are one of the most important concepts in JavaScript. They underpin callbacks, modules, event handlers, and async patterns. If you cannot explain closures, you cannot truly understand how JavaScript works.
+
 ```js
 function counter() {
-  let count = 0;
+  let count = 0; // This variable is "closed over" by the inner function
   return function () {
-    return ++count;
+    return ++count; // Accesses `count` from the outer scope
   };
 }
 
-const inc = counter();
-inc(); // 1
-inc(); // 2
+const inc = counter(); // counter() returns, but `count` is still alive
+inc(); // 1  -- count is now 1
+inc(); // 2  -- count is now 2
+// The inner function "closes over" the `count` variable,
+// keeping it alive even after counter() has finished executing
 ```
+
+**How to explain it in an interview:** Say that a closure is created every time a function is created inside another function. The inner function "remembers" the variables from its parent scope, even after the parent function has returned. This is because JavaScript keeps references to the outer scope (called the lexical environment) alive as long as the inner function exists.
 
 **Difficulty:** Beginner
 
@@ -158,11 +186,17 @@ true + 1    // 2   (true coerced to 1)
 
 **Answer:** The event loop is a mechanism that continuously checks the call stack and task queue. When the call stack is empty, the event loop pushes the next task from the queue onto the stack for execution.
 
+**Why interviewers ask this:** The event loop explains why JavaScript is single-threaded yet can handle asynchronous operations. Understanding it is essential for writing non-blocking code and debugging timing issues.
+
 ```js
 setTimeout(() => console.log("async"), 0);
 console.log("sync");
 // Output: "sync" then "async"
+// Even with 0ms delay, setTimeout goes to the task queue.
+// The synchronous code on the call stack must finish first.
 ```
+
+**Key concept to mention:** There are two types of tasks -- macrotasks (setTimeout, setInterval, I/O) and microtasks (Promise.then, queueMicrotask). Microtasks always run before macrotasks after the current task completes. This is why `Promise.resolve().then(...)` runs before `setTimeout(..., 0)`.
 
 **Difficulty:** Beginner
 
@@ -217,18 +251,28 @@ function addRegular(a, b) {
 
 ### 14. What is the `this` keyword?
 
-**Answer:** `this` refers to the object that is executing the current function. In a regular function, `this` depends on how the function is called. In an arrow function, `this` is inherited from the enclosing scope.
+**Answer:** `this` refers to the object that is executing the current function. In a regular function, `this` depends on how the function is called (dynamic binding). In an arrow function, `this` is inherited from the enclosing scope (lexical binding).
+
+**Why interviewers ask this:** The `this` keyword is one of the most confusing parts of JavaScript. Understanding it shows you can handle object-oriented patterns, event handlers, and callbacks correctly.
 
 ```js
 const obj = {
   name: "Alice",
   greet() {
-    console.log(this.name);
+    console.log(this.name); // "Alice" -- `this` is the calling object
   },
 };
 
 obj.greet(); // "Alice"
+
+// Four binding rules for `this`:
+// 1. Default: `this` is the global object (or undefined in strict mode)
+// 2. Implicit: `this` is the object before the dot (obj.greet() -> obj)
+// 3. Explicit: `this` is set by call/apply/bind
+// 4. Lexical: `this` is from the enclosing scope (arrow functions)
 ```
+
+**Common mistake:** Beginners often assume `this` always refers to the object where the function is defined. This is only true for arrow functions. For regular functions, `this` depends on *how the function is called*, not where it is defined.
 
 **Difficulty:** Beginner
 
@@ -342,22 +386,29 @@ x = 10; // ReferenceError: x is not defined
 
 ## Intermediate
 
+The intermediate section tests whether you can apply your knowledge to practical scenarios. Interviewers expect you to go beyond definitions and explain *how* and *why* things work, with real-world context.
+
 ### 21. Explain closures in depth with a real-world use case.
 
 **Answer:** Closures capture variables by reference from the enclosing scope. A real-world use case is the module pattern, where private state is encapsulated inside an IIFE.
 
 ```js
+// The module pattern uses closures to create private state
+// that cannot be accessed directly from outside
 const Counter = (function () {
-  let count = 0;
+  let count = 0; // Private -- only accessible via the returned methods
   return {
-    increment: () => ++count,
-    getCount: () => count,
+    increment: () => ++count,  // Closure over `count`
+    getCount: () => count,     // Closure over `count`
   };
 })();
 
 Counter.increment();
 Counter.getCount(); // 1
+// Counter.count; // undefined -- `count` is private
 ```
+
+**Why interviewers ask this:** This tests whether you can apply closures to real design patterns, not just academic examples. The module pattern was the primary way to encapsulate code before ES6 modules existed, and it is still used in libraries and legacy codebases.
 
 **Difficulty:** Intermediate
 
@@ -623,24 +674,30 @@ add(1, 2)(3);  // 6
 
 ### 35. What is memoization?
 
-**Answer:** Memoization caches the results of expensive function calls based on their arguments, returning the cached result when the same inputs occur again.
+**Answer:** Memoization caches the results of expensive function calls based on their arguments, returning the cached result when the same inputs occur again. It is a form of dynamic programming that trades memory for computation time.
+
+**Why interviewers ask this:** This tests your understanding of closures, higher-order functions, and performance optimization. It also shows you can think about trade-offs (memory vs. speed).
 
 ```js
 function memoize(fn) {
-  const cache = new Map();
+  const cache = new Map(); // Store results keyed by arguments
   return function (...args) {
-    const key = JSON.stringify(args);
+    const key = JSON.stringify(args); // Serialize args to create a cache key
     if (!cache.has(key)) {
-      cache.set(key, fn.apply(this, args));
+      cache.set(key, fn.apply(this, args)); // Compute and cache the result
     }
-    return cache.get(key);
+    return cache.get(key); // Return cached result if available
   };
 }
 
+// Recursive factorial with memoization
+// Each call reuses previous results instead of recomputing
 const factorial = memoize((n) => (n <= 1 ? 1 : n * factorial(n - 1)));
-factorial(5); // 120
-factorial(5); // 120 (from cache)
+factorial(5); // 120 (computes: 5*4*3*2*1)
+factorial(5); // 120 (from cache -- instant)
 ```
+
+**Common mistake:** Memoization is not always beneficial. It adds memory overhead and works best for pure functions with deterministic outputs. If the function has side effects or the arguments are complex objects, memoization may cause bugs or excessive memory use.
 
 **Difficulty:** Intermediate
 
@@ -732,11 +789,17 @@ const value3 = "" ?? "default";  // ""
 
 **Answer:** Microtasks (Promises, `queueMicrotask`) run after the current task completes, before the next macrotask. Macrotasks (`setTimeout`, `setInterval`, I/O) run one per loop iteration. Microtasks always have priority over macrotasks.
 
+**Why interviewers ask this:** This is a deeper version of the event loop question. It tests whether you understand the *priority system* within the event loop, which is critical for debugging async code and understanding why certain operations run before others.
+
 ```js
 setTimeout(() => console.log("macro"), 0);
 Promise.resolve().then(() => console.log("micro"));
 // Output: "micro" then "macro"
+// Promise callbacks are microtasks, setTimeout callbacks are macrotasks.
+// Microtasks always drain completely before the next macrotask runs.
 ```
+
+**Key insight to mention:** The event loop works like this: (1) run the current task to completion, (2) drain ALL microtasks from the microtask queue, (3) pick ONE macrotask from the macrotask queue and run it, (4) repeat. This is why microtasks can starve macrotasks if the microtask queue keeps growing.
 
 **Difficulty:** Advanced
 
@@ -969,7 +1032,9 @@ self.addEventListener("fetch", (event) => {
 
 ### 55. What is tree shaking?
 
-**Answer:** Tree shaking is a build optimization that removes unused exports from bundled code. It relies on ES module static analysis (`import`/`export`) and dead code elimination.
+**Answer:** Tree shaking is a build optimization that removes unused exports from bundled code. It relies on ES module static analysis (`import`/`export`) and dead code elimination. The name comes from the idea of "shaking" a tree to remove dead leaves (unused code).
+
+**Why interviewers ask this:** This tests your understanding of ES modules, bundlers, and performance optimization. It also reveals whether you know the practical difference between CommonJS and ES modules.
 
 ```js
 // math.js
@@ -978,8 +1043,11 @@ export const sub = (a, b) => a - b;
 
 // main.js — only add is imported
 import { add } from "./math";
-// sub will be tree-shaken out in production builds
+// `sub` is never used, so the bundler removes it from the final bundle.
+// This only works with ES modules (import/export), NOT CommonJS (require).
 ```
+
+**Important detail:** Tree shaking works because ES modules are statically analyzable -- the import/export structure can be determined at build time without running the code. CommonJS `require()` is dynamic (you can put it inside an if statement), so bundlers cannot safely remove unused CommonJS exports.
 
 **Difficulty:** Advanced
 
@@ -1714,9 +1782,13 @@ function Notifications({ notifications, remove }) {
 
 ## Behavioral
 
+Behavioral questions assess how you work with others, handle challenges, and approach problem-solving. Use the STAR method (Situation, Task, Action, Result) to structure your answers. Be specific about what *you* did, not what the team did.
+
 ### 91. Tell me about a time you solved a difficult bug.
 
 **Answer:** Focus on the debugging process: how you reproduced the issue, the tools you used (DevTools, logging, breakpoints), what you learned, and the fix you implemented. Emphasize persistence and systematic thinking.
+
+**Tip:** A strong answer follows this structure: (1) describe the bug and its impact, (2) explain how you isolated the root cause step by step, (3) describe the fix and why it worked, (4) mention what you learned or how you prevented similar bugs in the future.
 
 **Difficulty:** Behavioral
 
@@ -1781,6 +1853,8 @@ function Notifications({ notifications, remove }) {
 ### 99. How do you handle working with legacy code?
 
 **Answer:** Understand the existing behavior before making changes, write tests first to establish a safety net, refactor incrementally, document your findings, and use techniques like the Strangler Fig pattern to gradually replace legacy modules.
+
+**Tip:** Mention that you read the existing code and tests before making changes. Explain that you write characterization tests (tests that capture current behavior) before refactoring. This shows you are methodical and risk-aware.
 
 **Difficulty:** Behavioral
 

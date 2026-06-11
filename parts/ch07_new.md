@@ -498,30 +498,33 @@ for (const [age, group] of byAge) {
 
 ## 7.2 Set
 
-A `Set` is a collection of **unique values**. It is useful when you need to store distinct items and remove duplicates. Sets maintain insertion order and provide efficient membership testing.
+A `Set` is a collection of **unique values**. It is useful when you need to store distinct items and remove duplicates. Sets maintain insertion order and provide efficient membership testing with O(1) average time complexity.
+
+**Why Set over Array:** Use a Set when you need to ensure uniqueness, perform fast membership checks (`has()` is O(1) vs `includes()` which is O(1) for Sets but O(n) for Arrays), or perform set operations like union and intersection. Arrays are better when you need indexed access, ordered iteration by index, or duplicate values.
 
 ### Creating Sets
 
 ```js
 // Empty Set
 const set1 = new Set();
-console.log(set1.size); // 0
+console.log(set1.size); // 0 — Sets have a built-in size property
 
-// Set with initial values
+// Set with initial values — duplicates are automatically removed
 const set2 = new Set([1, 2, 3, 4, 5]);
 console.log(set2.size); // 5
 
-// Set from a string (characters are unique)
+// Set from a string — each character becomes a unique value
+// 'hello' has two 'l's, so only one is kept
 const set3 = new Set('hello');
 console.log(set3); // Set(4) { 'h', 'e', 'l', 'o' } — duplicates removed
 
 // Set from another Set (copy constructor)
-const set4 = new Set(set2);
+const set4 = new Set(set2);  // Creates a shallow copy
 
-// Set from an array (removing duplicates)
+// Set from an array — the most common way to remove duplicates
 const arr = [1, 1, 2, 2, 3, 3];
-const set5 = new Set(arr);
-console.log([...set5]); // [1, 2, 3]
+const set5 = new Set(arr);   // Set automatically deduplicates
+console.log([...set5]); // [1, 2, 3] — spread back to array
 ```
 
 ### add(), has(), delete(), clear()
@@ -660,71 +663,83 @@ console.log(uniqueById);
 
 ### Set Operations (Union, Intersection, Difference)
 
+Sets support mathematical set operations that are commonly needed in data processing. These operations are built on top of the spread operator and `filter()`:
+
 ```js
 const setA = new Set([1, 2, 3, 4]);
 const setB = new Set([3, 4, 5, 6]);
 
-// Union — all values in either set
+// Union — all values in either set (combine both, remove duplicates)
+// Spread both sets into a new Set — duplicates are automatically removed
 const union = new Set([...setA, ...setB]);
 console.log([...union]); // [1, 2, 3, 4, 5, 6]
 
-// Intersection — values in both sets
+// Intersection — values in BOTH sets
+// Filter setA to only keep values that also exist in setB
 const intersection = new Set(
-  [...setA].filter((value) => setB.has(value))
+  [...setA].filter((value) => setB.has(value))  // .has() is O(1), making this efficient
 );
 console.log([...intersection]); // [3, 4]
 
-// Difference — values in setA but not in setB
+// Difference — values in setA but NOT in setB
+// Keep values from setA that are absent from setB
 const difference = new Set(
   [...setA].filter((value) => !setB.has(value))
 );
 console.log([...difference]); // [1, 2]
 
-// Symmetric Difference — values in either set but not both
+// Symmetric Difference — values in either set but NOT in both
+// This is the union minus the intersection
 const symmetricDifference = new Set(
-  [...setA].filter((v) => !setB.has(v)).concat(
-    [...setB].filter((v) => !setA.has(v))
+  [...setA].filter((v) => !setB.has(v)).concat(  // Values in A but not B
+    [...setB].filter((v) => !setA.has(v))        // Values in B but not A
   )
 );
 console.log([...symmetricDifference]); // [1, 2, 5, 6]
 
-// Subset check
+// Subset check — is every item in 'subset' also in 'superset'?
+// Short-circuits on first missing item for efficiency
 function isSubset(subset, superset) {
   for (const item of subset) {
-    if (!superset.has(item)) return false;
+    if (!superset.has(item)) return false;  // Found an item not in superset
   }
-  return true;
+  return true;  // All items were found
 }
 
-console.log(isSubset(new Set([1, 2]), new Set([1, 2, 3]))); // true
-console.log(isSubset(new Set([1, 4]), new Set([1, 2, 3]))); // false
+console.log(isSubset(new Set([1, 2]), new Set([1, 2, 3]))); // true — 1 and 2 are in setB
+console.log(isSubset(new Set([1, 4]), new Set([1, 2, 3]))); // false — 4 is not in setB
 ```
 
 ### Set vs Array Comparison
 
+Choosing between Set and Array depends on your use case. This comparison highlights the key tradeoffs:
+
 | Feature | Set | Array |
 |---|---|---|
 | Uniqueness | Enforced automatically | Duplicates allowed |
-| Membership testing | O(1) average | O(n) |
-| Order | Insertion order | Index-based |
-| Index access | Not supported | arr[index] |
-| Size | .size property | .length property |
-| Memory | More efficient for unique data | Less overhead for small data |
+| Membership testing | O(1) average — hash-based lookup | O(n) — must scan entire array |
+| Order | Insertion order guaranteed | Index-based access |
+| Index access | Not supported — no random access | arr[index] — direct access |
+| Size | .size property — O(1) | .length property — O(1) |
+| Memory | More efficient for unique data | Less overhead for small, simple data |
+
+**Rule of thumb:** Use Set when you need uniqueness and fast lookups. Use Array when you need indexed access, ordering by position, or duplicate values.
 
 ```js
 // Membership testing performance comparison
+// With 1 million items, the difference is dramatic
 const arr = Array.from({ length: 1000000 }, (_, i) => i);
 const set = new Set(arr);
 
-// Set: O(1) average
+// Set: O(1) average — constant time regardless of Set size
 console.time('Set has');
-set.has(999999);
+set.has(999999);  // Looks up via hash table — always fast
 console.timeEnd('Set has'); // Much faster
 
-// Array: O(n)
+// Array: O(n) — must scan from beginning to end
 console.time('Array includes');
-arr.includes(999999);
-console.timeEnd('Array includes'); // Slower
+arr.includes(999999);  // Must check every element until found
+console.timeEnd('Array includes'); // Slower — scans up to 1 million elements
 ```
 
 ### When to Use Set
@@ -1571,17 +1586,19 @@ console.timeEnd('Typed Array sum');
 
 ## Summary
 
-| Collection | Key Types | Iterable | Size | Weak References |
-|---|---|---|---|---|
-| **Map** | Any | Yes | Yes | No |
-| **Set** | Any (values) | Yes | Yes | No |
-| **WeakMap** | Objects only | No | No | Yes |
-| **WeakSet** | Objects only | No | No | Yes |
+Choosing the right collection type is a fundamental JavaScript skill. Each type is optimized for specific use cases:
+
+| Collection | Key Types | Iterable | Size | Weak References | Common Use Case |
+|---|---|---|---|---|---|
+| **Map** | Any | Yes | Yes | No | Caching, frequency counting, keyed data |
+| **Set** | Any (values) | Yes | Yes | No | Deduplication, membership testing, set operations |
+| **WeakMap** | Objects only | No | No | Yes | Private data, metadata, caching with GC |
+| **WeakSet** | Objects only | No | No | Yes | Object tracking, marking for cleanup |
 
 **Key takeaways:**
 
-- Use **Map** when you need keyed data with non-string keys or frequent add/remove operations
-- Use **Set** when you need to store unique values or perform set operations
-- Use **WeakMap** when you need to associate data with objects without preventing garbage collection
-- Use **WeakSet** when you need to track object membership without preventing garbage collection
-- Use **Typed Arrays** when working with raw binary data, WebGL, Canvas, or performance-critical numeric computations
+- Use **Map** when you need keyed data with non-string keys or frequent add/remove operations — Maps maintain guaranteed insertion order and are faster than objects for dynamic datasets
+- Use **Set** when you need to store unique values or perform set operations — `Set.has()` is O(1) average, making it dramatically faster than `Array.includes()` for large datasets
+- Use **WeakMap** when you need to associate data with objects without preventing garbage collection — essential for preventing memory leaks in long-running applications
+- Use **WeakSet** when you need to track object membership without preventing garbage collection — ideal for DOM node tracking and marking objects for cleanup
+- Use **Typed Arrays** when working with raw binary data, WebGL, Canvas, or performance-critical numeric computations — they offer significant memory and speed benefits over regular arrays
